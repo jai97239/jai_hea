@@ -1,0 +1,31 @@
+name: ATLAS Daily World Study
+
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  daily-study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install research dependencies
+        run: python -m pip install "requests>=2.32,<3" "ddgs>=9,<10"
+      - name: Research, synthesize and save today's study
+        working-directory: ATLAS_AI
+        env:
+          ATLAS_GEMINI_API_KEY: ${{ secrets.ATLAS_GEMINI_API_KEY }}
+          ATLAS_GEMINI_MODEL: gemini-3.8-flash
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python cloud_study.py
