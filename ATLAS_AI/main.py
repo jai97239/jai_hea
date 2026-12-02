@@ -76,7 +76,7 @@ class Atlas:
   ttk.Button(side,text="Save selected text",command=self.save_selection).pack(fill="x",pady=6)
   ttk.Label(side,text="MEMORY").pack(anchor="w",pady=(18,4))
   ttk.Button(side,text="View memories",command=self.show_memory).pack(fill="x")
-  ttk.Label(side,text="Daily study runs while this desktop app is open. Cloud/background operation is a separate deployment and needs configured cloud services.",wraplength=205).pack(side="bottom",anchor="w")
+  ttk.Label(side,text="Daily study runs locally while this desktop app is open. Web research needs an internet connection.",wraplength=205).pack(side="bottom",anchor="w")
   self.out=scrolledtext.ScrolledText(body,bg="#0b111a",fg="#e7edf5",insertbackground="white",wrap="word",font=("Segoe UI",10),relief="flat",padx=14,pady=12)
   self.out.pack(side="left",fill="both",expand=True)
   foot=ttk.Frame(self.root,padding=14); foot.pack(fill="x")
