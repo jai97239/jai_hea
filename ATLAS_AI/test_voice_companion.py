@@ -1,9 +1,12 @@
 import unittest
 
-from voice_companion import TUNNEL_RE, origin_matches_host, valid_audio_type
+from voice_companion import CLOUDFLARED_SHA256, CLOUDFLARED_VERSION, TUNNEL_RE, origin_matches_host, valid_audio_type
 
 
 class VoiceCompanionSecurityTests(unittest.TestCase):
+    def test_cloudflared_release_checksum_is_the_published_windows_x64_hash(self):
+        self.assertEqual(CLOUDFLARED_VERSION, "2026.11.2")
+        self.assertEqual(CLOUDFLARED_SHA256, "555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113")
     def test_accepts_supported_mobile_audio_types(self):
         self.assertTrue(valid_audio_type("audio/webm;codecs=opus"))
         self.assertTrue(valid_audio_type("audio/mp4"))
