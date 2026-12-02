@@ -127,7 +127,7 @@ export default {
         const b = await readJson(req,24576) as {content?:unknown;kind?:unknown;source?:unknown};
         if (typeof b.content !== "string" || !b.content.trim()) return cors(req,env,json({error:"content is required"},400));
         if (b.content.length > 12000) return cors(req,env,json({error:"memory exceeds 12,000 characters"},413));
-        if (/(password|passcode|api[_ -]?key|access[_ -]?token|secret|one[- ]time password|\\botp\\b|credit card|bank account|medical|diagnosis|medication|health condition)/i.test(b.content)) {
+        if (/(password|passcode|api[_ -]?key|access[_ -]?token|secret|one[- ]time password|\botp\b|credit card|bank account|medical|diagnosis|medication|health condition)/i.test(b.content)) {
           return cors(req,env,json({error:"Sensitive information cannot be stored in long-term memory"},400));
         }
         const kind = typeof b.kind === "string" ? b.kind.slice(0,40) : "note";
