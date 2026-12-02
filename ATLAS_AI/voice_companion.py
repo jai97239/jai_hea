@@ -71,7 +71,7 @@ button{border:0;border-radius:14px;padding:15px 18px;font-weight:700;cursor:poin
 <div id="transcriptWrap" class="hidden"><label class="label" for="transcript">WHAT ATLAS HEARD — EDIT IF NEEDED</label><textarea id="transcript" rows="4"></textarea><button class="primary" id="send">Send to ATLAS</button></div>
 <div id="answerWrap" class="hidden"><div class="label">ATLAS RESPONSE</div><div id="answer" class="message"></div><div class="row" style="margin-top:12px"><button class="secondary" id="speakAnswer">Read aloud</button><button class="secondary" id="stopSpeak">Stop audio</button></div></div>
 <label style="display:flex;gap:9px;align-items:center;margin-top:18px;color:var(--muted);font-size:13px"><input type="checkbox" id="autoSpeak" checked style="width:auto;margin:0"> Speak ATLAS replies aloud</label>
-<div class="small" style="margin-top:16px">Audio is held temporarily for transcription and deleted afterwards. The transcript and your message are sent to your configured ATLAS cloud agent.</div>
+<div class="small" style="margin-top:16px">First voice use downloads the local speech model once on this PC. Audio is held temporarily for transcription and deleted afterwards. The transcript and your message are sent to your configured ATLAS cloud agent.</div>
 </section>
 <div class="foot">This link works only while your computer's private voice session is running.</div>
 </main>
