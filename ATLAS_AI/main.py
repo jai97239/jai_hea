@@ -54,7 +54,7 @@ class AtlasRemote:
         self.task_id=tk.StringVar()
         ttk.Entry(side,textvariable=self.task_id).pack(fill="x",pady=6)
         ttk.Button(side,text="Check task status",command=self.check_task).pack(fill="x")
-        ttk.Label(side,text="Your PC is only the console. The cloud service stores conversations and memory.",wraplength=190).pack(side="bottom",anchor="w")
+        ttk.Label(side,text="Voice is transcribed on this PC. ATLAS reasoning and conversation memory live in the cloud.",wraplength=190).pack(side="bottom",anchor="w")
         self.out=scrolledtext.ScrolledText(body,bg="#0b111a",fg="#e7edf5",insertbackground="white",wrap="word",font=("Segoe UI",10),relief="flat",padx=14,pady=12)
         self.out.pack(side="left",fill="both",expand=True)
         foot=ttk.Frame(self.root,padding=14); foot.pack(fill="x")
