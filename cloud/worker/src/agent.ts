@@ -128,7 +128,7 @@ export function isTavilyEnabled(env: Pick<Env, "TAVILY_API_KEY" | "ATLAS_ALLOW_T
 }
 
 export function buildMemorySearchQuery(input: string): string {
-  const terms = [...new Set(input.toLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter(term => term.length > 3))].slice(0, 8);
+  const terms = [...new Set(input.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(term => term.length > 3))].slice(0, 8);
   return terms.map(term => `"${term.replace(/"/g, '""')}"`).join(" OR ");
 }
 
