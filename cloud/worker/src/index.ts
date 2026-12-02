@@ -117,7 +117,7 @@ export default {
       }
       if (url.pathname === "/api/status" && req.method === "GET") {
         const focus = await env.DB.prepare("SELECT goal,active,started_at,updated_at,next_run_at FROM focus_sessions WHERE id=1").first();
-        return cors(req,env,json({ok:true,service:"ATLAS Cloud Core",providers:{workers_ai:env.ATLAS_ALLOW_WORKERS_AI === "true" && !!env.AI,openrouter:!!env.OPENROUTER_API_KEY,groq:!!env.GROQ_API_KEY,tavily:!!env.TAVILY_API_KEY,duckduckgo_fallback:true,durable_workflows:!!env.ATLAS_TASKS},models:{workers_ai:env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it",openrouter:env.OPENROUTER_MODEL || "openrouter/free",groq:env.GROQ_MODEL || "llama-3.3-70b-versatile"},focus:focus || {active:false},checked_at:new Date().toISOString()}));
+        return cors(req,env,json({ok:true,service:"ATLAS Cloud Core",providers:{workers_ai:env.ATLAS_ALLOW_WORKERS_AI === "true" && !!env.AI,openrouter:!!env.OPENROUTER_API_KEY,groq:!!env.GROQ_API_KEY,tavily:!!env.TAVILY_API_KEY,duckduckgo_fallback:true,durable_workflows:!!env.ATLAS_TASKS},models:{workers_ai:env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it",openrouter:env.OPENROUTER_MODEL || "openrouter/free",groq:env.GROQ_MODEL || "openai/gpt-oss-20b"},focus:focus || {active:false},free_policy:{openrouter_paid_models_blocked:true,workers_ai_opt_in:env.ATLAS_ALLOW_WORKERS_AI === "true",research_schedule:"five cycles per day plus 22:00 IST report"},checked_at:new Date().toISOString()}));
       }
       if (url.pathname === "/api/memory" && req.method === "GET") {
         const rows = await env.DB.prepare("SELECT id,kind,content,source,created_at FROM memories ORDER BY created_at DESC LIMIT 100").all();
