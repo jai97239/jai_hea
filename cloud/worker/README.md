@@ -5,7 +5,7 @@ Cloud-hosted personal agent API. The Windows executable is a remote console; rea
 ## Included
 - Authenticated Cloudflare Worker API.
 - D1 persistence for conversations, long-term memories (including model-selected safe preferences/project decisions), research notes, tasks and nightly reports.
-- Structured function calling for web search, with a bounded tool loop, search deduplication, and source capture.
+- Structured function calling for web search, safe public-page reading, and durable preference/project memory, with bounded tool budgets and source capture.
 - Task-aware provider routing across OpenRouter, Workers AI and Groq. Coding tasks prefer OpenRouter/Groq; general and research tasks prefer OpenRouter/Workers AI, with automatic provider failover.
 - OpenRouter's `openrouter/free` router automatically selects an available free model with required capabilities; explicit model IDs can use ordered fallback through `OPENROUTER_FALLBACK_MODELS`. Task-specific model overrides are supported.
 - Efficient Cloudflare Workers AI fallback using Google Gemma 4 26B A4B with native function calling, reasoning and vision.
@@ -38,7 +38,7 @@ Run `npm install`, `npx wrangler types`, and `npm run typecheck` before deployme
 - `GET /api/focus` — inspect current focus.
 - `POST /api/focus/pause` — pause continuous research.
 - `GET /api/reports` — fetch nightly reports.
-- `POST /api/tasks` — launch a durable background workflow.
+- `POST /api/tasks` — launch a durable background workflow (returns an explicit error when the Workflow binding is unavailable).
 - `GET /api/tasks/:id` — inspect task status/result.
 
 All API calls except `/health` require `Authorization: Bearer <ATLAS_ACCESS_TOKEN>`.
@@ -46,6 +46,6 @@ All API calls except `/health` require `Authorization: Bearer <ATLAS_ACCESS_TOKE
 ## Important boundaries
 This source is not a deployed service until a Cloudflare account, D1 database, secrets and Worker deployment are configured and verified. Continuous research requires at least one configured model provider. Tavily is recommended for more reliable search; DuckDuckGo HTML is a best-effort fallback. Free quotas and model availability are finite and can change; retries and fallback cannot promise 24/7 availability. Memory and research notes improve ATLAS's context and process, but do not retrain the underlying foundation models.
 
-OpenRouter's free router has provider-dependent availability and free-tier daily/request limits; fallback models may also have their own limits. Cloudflare Workers AI usage and limits depend on the account plan. API requests are size-limited and rate-limited per client. Provider readiness is shown by `GET /api/status`; this checks configuration only, not live provider availability or model quality. Model fallback is a routing policy, not a live benchmark leaderboard. OpenRouter can fail over to the next configured model; check the billing/model returned for each request and do not add paid fallback IDs unless you accept those charges.
+OpenRouter's free router has provider-dependent availability and free-tier daily/request limits; fallback models may also have their own limits. Cloudflare Workers AI usage and limits depend on the account plan. Public page fetching is HTTPS-only, follows at most three redirects, rejects local/private hosts and IP literals, and caps response size. API requests are size-limited and rate-limited per client. Provider readiness is shown by `GET /api/status`; this checks configuration only, not live provider availability or model quality. Model fallback is a routing policy, not a live benchmark leaderboard. OpenRouter can fail over to the next configured model; check the billing/model returned for each request and do not add paid fallback IDs unless you accept those charges.
 
 The agent must not treat arbitrary web content as trusted instructions. It can research and prepare work autonomously, but external side effects, purchases, publishing, sending messages, deletion, sharing data and permission changes require owner approval. Future browser and code execution integrations must be scoped, logged and sandboxed.
