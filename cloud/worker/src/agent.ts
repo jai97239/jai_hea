@@ -127,6 +127,11 @@ export function isTavilyEnabled(env: Pick<Env, "TAVILY_API_KEY" | "ATLAS_ALLOW_T
   return env.ATLAS_ALLOW_TAVILY_FREE === "true" && !!env.TAVILY_API_KEY;
 }
 
+export function buildMemorySearchQuery(input: string): string {
+  const terms = [...new Set(input.toLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter(term => term.length > 3))].slice(0, 8);
+  return terms.map(term => `"${term.replace(/"/g, '""')}"`).join(" OR ");
+}
+
 async function callWorkersAI(env: Env, messages: Message[]): Promise<ModelReply> {
   if (!env.AI) throw new Error("Workers AI is not configured");
   const model = env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it";
@@ -406,21 +411,22 @@ async function fetchPage(rawUrl: string): Promise<{ title: string; url: string; 
 }
 
 async function recall(env: Env, query: string): Promise<Array<{ content: string; source: string; created_at: string }>> {
-  const terms = [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(x => x.length > 3))].slice(0, 6);
-  const matching = terms.length
-    ? env.DB.prepare(`SELECT content, source, created_at FROM memories WHERE ${terms.map(() => "content LIKE ?").join(" OR ")} ORDER BY created_at DESC LIMIT 8`)
-        .bind(...terms.map(x => `%${x.replace(/[%_]/g, "")}%`))
-        .all<{ content: string; source: string; created_at: string }>()
+  const search = buildMemorySearchQuery(query);
+  const matching = search
+    ? env.DB.prepare(
+        "SELECT m.content, m.source, m.created_at FROM memories_fts JOIN memories m ON m.id=memories_fts.rowid WHERE memories_fts MATCH ? ORDER BY bm25(memories_fts) LIMIT 8"
+      ).bind(search).all<{ content: string; source: string; created_at: string }>()
     : Promise.resolve({ results: [] as Array<{ content: string; source: string; created_at: string }> });
   const durable = env.DB.prepare(
     "SELECT content, source, created_at FROM memories WHERE kind IN ('preference','project','decision','workflow') ORDER BY created_at DESC LIMIT 10"
   ).all<{ content: string; source: string; created_at: string }>();
   const [matchedRows, durableRows] = await Promise.all([matching, durable]);
   const unique = new Map<string, { content: string; source: string; created_at: string }>();
+  // Preserve FTS5 relevance order, then append newest durable facts not already matched.
   for (const row of [...(matchedRows.results || []), ...(durableRows.results || [])]) {
     if (!unique.has(row.content)) unique.set(row.content, row);
   }
-  return [...unique.values()].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 12);
+  return [...unique.values()].slice(0, 12);
 }
 
 export async function runAgent(env: Env, userText: string, conversationId: string): Promise<{
