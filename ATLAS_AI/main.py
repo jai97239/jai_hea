@@ -135,7 +135,7 @@ class AtlasRemote:
 
         divider = tk.Frame(header, bg=BORDER, width=1, height=36)
         divider.pack(side="left", pady=15, padx=(0, 18))
-        self._label(header, "COMMAND CENTRE", 9, TEXT, "bold").pack(side="left")
+        self._label(header, f"COMMAND CENTRE  •  v{APP_VERSION}", 9, TEXT, "bold").pack(side="left")
 
         right = tk.Frame(header, bg="#081722")
         right.pack(side="right", padx=18)
@@ -311,7 +311,7 @@ class AtlasRemote:
         self._label(p, "SYSTEM TELEMETRY", 8, CYAN, "bold").pack(anchor="w", pady=(2, 10))
         self.cloud_value = self._status_card(p, "Cloud agent", self.cloud_state, AMBER, "Cloud URL and access token are configured in Settings.")
         self.voice_value = self._status_card(p, "Phone microphone", "IDLE", MUTED, "Push-to-talk • one paired phone")
-        self.speech_value = self._status_card(p, "Speech engine", "LOCAL WHISPER", GREEN, "English • Hindi • Gujarati • auto-detect")
+        self.speech_value = self._status_card(p, "Speech engine", "LOCAL WHISPER", GREEN, "English • Hindi • Gujarati • auto-detect\nFirst voice use downloads the local model once.")
         self.research_value = self._status_card(p, "Research mission", "PAUSED", MUTED, "Runs in cloud only after deployment.")
         self._label(p, "QUICK ACTIONS", 8, CYAN, "bold").pack(anchor="w", pady=(8, 8))
         self._button(p, "TEST CLOUD CONNECTION", self.health, compact=True).pack(fill="x", pady=(0, 6))
