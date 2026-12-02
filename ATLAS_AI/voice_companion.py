@@ -263,8 +263,11 @@ class LimitedThreadingHTTPServer(ThreadingHTTPServer):
 class VoiceCompanion:
     """A one-phone, one-session HTTPS voice companion for the Windows desktop app."""
 
-    def __init__(self, agent_callback, status_callback=None):
+    def __init__(self, agent_callback, status_callback=None, allowed_email: str = ""):
         self.agent_callback = agent_callback
+        self.allowed_email = (allowed_email or "").strip().lower()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", self.allowed_email):
+            raise ValueError("Set your email address in ATLAS Settings. Cloudflare will send a one-time access PIN before the phone page opens.")
         self.status_callback = status_callback
         self.transcriber = LocalWhisper()
         self.server = None
@@ -294,8 +297,13 @@ class VoiceCompanion:
             binary = ensure_cloudflared(self._status)
             self._status("Opening your private HTTPS link…")
             creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            tunnel_command = [
+                str(binary), "tunnel", "--no-autoupdate",
+                "--url", "http://127.0.0.1:" + str(local_port),
+                "--allowed-mail", self.allowed_email,
+            ]
             self.tunnel = subprocess.Popen(
-                [str(binary), "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:" + str(local_port)],
+                tunnel_command,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
