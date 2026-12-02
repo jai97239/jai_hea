@@ -2,7 +2,7 @@ import { WorkflowEntrypoint } from "cloudflare:workers";
 import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
 import type { Env } from "./types";
 export type { Env } from "./types";
-import { runAgent, runModel } from "./agent";
+import { runAgent, runModel, isSafeMemoryContent } from "./agent";
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 function cors(req: Request, env: Env, response: Response) {
   const origin = req.headers.get("Origin") || "";
@@ -117,7 +117,7 @@ export default {
       }
       if (url.pathname === "/api/status" && req.method === "GET") {
         const focus = await env.DB.prepare("SELECT goal,active,started_at,updated_at,next_run_at FROM focus_sessions WHERE id=1").first();
-        return cors(req,env,json({ok:true,service:"ATLAS Cloud Core",providers:{workers_ai:!!env.AI,openrouter:!!env.OPENROUTER_API_KEY,groq:!!env.GROQ_API_KEY,tavily:!!env.TAVILY_API_KEY,duckduckgo_fallback:true,durable_workflows:!!env.ATLAS_TASKS},models:{workers_ai:env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it",openrouter:env.OPENROUTER_MODEL || "openrouter/free",groq:env.GROQ_MODEL || "llama-3.3-70b-versatile"},focus:focus || {active:false},checked_at:new Date().toISOString()}));
+        return cors(req,env,json({ok:true,service:"ATLAS Cloud Core",providers:{workers_ai:env.ATLAS_ALLOW_WORKERS_AI === "true" && !!env.AI,openrouter:!!env.OPENROUTER_API_KEY,groq:!!env.GROQ_API_KEY,tavily:!!env.TAVILY_API_KEY,duckduckgo_fallback:true,durable_workflows:!!env.ATLAS_TASKS},models:{workers_ai:env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it",openrouter:env.OPENROUTER_MODEL || "openrouter/free",groq:env.GROQ_MODEL || "llama-3.3-70b-versatile"},focus:focus || {active:false},checked_at:new Date().toISOString()}));
       }
       if (url.pathname === "/api/memory" && req.method === "GET") {
         const rows = await env.DB.prepare("SELECT id,kind,content,source,created_at FROM memories ORDER BY created_at DESC LIMIT 100").all();
@@ -127,8 +127,8 @@ export default {
         const b = await readJson(req,24576) as {content?:unknown;kind?:unknown;source?:unknown};
         if (typeof b.content !== "string" || !b.content.trim()) return cors(req,env,json({error:"content is required"},400));
         if (b.content.length > 12000) return cors(req,env,json({error:"memory exceeds 12,000 characters"},413));
-        if (/(password|passcode|api[_ -]?key|access[_ -]?token|secret|one[- ]time password|\botp\b|credit card|bank account|medical|diagnosis|medication|health condition)/i.test(b.content)) {
-          return cors(req,env,json({error:"Sensitive information cannot be stored in long-term memory"},400));
+        if (!isSafeMemoryContent(b.content)) {
+          return cors(req,env,json({error:"Sensitive or invalid information cannot be stored in long-term memory"},400));
         }
         const kind = typeof b.kind === "string" ? b.kind.slice(0,40) : "note";
         const source = typeof b.source === "string" ? b.source.slice(0,200) : "user";
