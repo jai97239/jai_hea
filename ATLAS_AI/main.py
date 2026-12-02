@@ -511,6 +511,12 @@ class AtlasRemote:
         if self.voice_companion:
             self.stop_phone_mic()
             return
+        if self.busy:
+            self.write("SYSTEM", "ATLAS is still finishing another action. Try connecting the phone again in a moment.")
+            return
+        self.voice_state = "STARTING"
+        self.phone_button.configure(text="STARTING…", state="disabled")
+        self.refresh_status_cards()
 
         def work():
             access_email = keyring.get_password(SERVICE, "voice_access_email") or ""
@@ -878,8 +884,8 @@ class AtlasRemote:
                     self.write("ATLAS • ERROR", value)
                     if "ATLAS Cloud is not connected" in str(value):
                         self.cloud_state = "NOT CONFIGURED"
-                    if "checksum" in str(value).lower() or "tunnel" in str(value).lower():
-                        self.voice_state = "ERROR"
+                    if self.voice_state == "ERROR":
+                        self.phone_button.configure(text="CONNECT PHONE", state="normal")
                     self.refresh_status_cards()
         except queue.Empty:
             pass
