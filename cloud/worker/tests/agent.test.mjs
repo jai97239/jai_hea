@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  decodeHtml,
+  isFreeModelId,
+  isSafeMemoryContent,
+  normalizeCalls,
+  publicHttpsUrl,
+  taskKind
+} from "../src/agent.ts";
+
+test("task router separates coding, research, and general work", () => {
+  assert.equal(taskKind("Build and debug a TypeScript website"), "coding");
+  assert.equal(taskKind("Research current AI coding competitors"), "research");
+  assert.equal(taskKind("Explain how a database index works"), "general");
+});
+
+test("free-only model policy rejects paid or ambiguous model identifiers", () => {
+  assert.equal(isFreeModelId("openrouter/free"), true);
+  assert.equal(isFreeModelId("qwen/qwen3.8-27b:free"), true);
+  assert.equal(isFreeModelId("openai/gpt-oss-120b"), false);
+  assert.equal(isFreeModelId("openai/gpt-oss-20b"), false);
+  assert.equal(isFreeModelId("  vendor/model:FREE "), true);
+});
+
+test("normalizes OpenAI-compatible tool calls", () => {
+  const calls = normalizeCalls([{
+    id: "call-1",
+    type: "function",
+    function: { name: "web_search", arguments: "{\"query\":\"Cloudflare Workers limits\"}" }
+  }]);
+  assert.deepEqual(calls, [{
+    id: "call-1",
+    name: "web_search",
+    arguments: { query: "Cloudflare Workers limits" }
+  }]);
+});
+
+test("normalizes Cloudflare native tool calls", () => {
+  const calls = normalizeCalls([{ name: "save_memory", arguments: { kind: "project", content: "ATLAS runs cloud-first" } }]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].name, "save_memory");
+  assert.equal(calls[0].arguments.kind, "project");
+});
+
+test("rejects malformed tool-call arguments without executing anything", () => {
+  const calls = normalizeCalls([{ id: "bad", function: { name: "web_search", arguments: "not-json" } }]);
+  assert.deepEqual(calls[0].arguments, {});
+});
+
+test("memory policy permits durable project facts but rejects secrets and sensitive data", () => {
+  assert.equal(isSafeMemoryContent("ATLAS uses a cloud-first Worker and D1 architecture."), true);
+  assert.equal(isSafeMemoryContent("My API key is abc123"), false);
+  assert.equal(isSafeMemoryContent("My OTP is 123456"), false);
+  assert.equal(isSafeMemoryContent("My medical diagnosis is ..."), false);
+  assert.equal(isSafeMemoryContent(""), false);
+  assert.equal(isSafeMemoryContent("x".repeat(1001)), false);
+});
+
+test("HTML entity decoding handles common and numeric entities", () => {
+  assert.equal(decodeHtml("ATLAS &amp; agents &#39;work&#39; &#x41;"), "ATLAS & agents 'work' A");
+});
+
+test("page reader accepts public HTTPS URLs", () => {
+  const url = publicHttpsUrl("https://example.com/research?q=agents");
+  assert.equal(url.protocol, "https:");
+  assert.equal(url.hostname, "example.com");
+});
+
+test("page reader rejects non-HTTPS, local and private-address URLs", () => {
+  for (const url of [
+    "http://example.com",
+    "https://localhost",
+    "https://service.local",
+    "https://127.0.0.1",
+    "https://10.10.0.5",
+    "https://169.254.169.254",
+    "https://192.168.1.1",
+    "https://[::1]"
+  ]) {
+    assert.throws(() => publicHttpsUrl(url), undefined, url);
+  }
+});
