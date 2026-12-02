@@ -13,8 +13,8 @@ type ModelReply = { content: string; toolCalls: ToolCall[]; provider: string; mo
 type Source = { title: string; url: string; snippet: string; publishedDate?: string };
 
 const MAX_MESSAGE_CHARS = 16000;
-const MAX_TOOL_ROUNDS = 7;
-const MAX_SEARCH_CALLS = 5;
+const MAX_TOOL_ROUNDS = 4;
+const MAX_SEARCH_CALLS = 3;
 const MODEL_TIMEOUT_MS = 45000;
 const SEARCH_TIMEOUT_MS = 18000;
 
@@ -80,7 +80,7 @@ function parseObject(value: unknown): Record<string, unknown> {
   return {};
 }
 
-function normalizeCalls(raw: unknown): ToolCall[] {
+export function normalizeCalls(raw: unknown): ToolCall[] {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, 3).map((item: any) => ({
     id: String(item?.id || item?.call_id || crypto.randomUUID()),
@@ -95,14 +95,19 @@ function contentText(value: unknown): string {
   return "";
 }
 
-function taskKind(text: string): "coding" | "research" | "general" {
+export function taskKind(text: string): "coding" | "research" | "general" {
   if (/\b(code|coding|debug|program|script|software|website|app|build|compile|test|refactor)\b/i.test(text)) return "coding";
   if (/\b(research|compare|investigate|latest|current|sources|market|competitor|study|analyse|analyze)\b/i.test(text)) return "research";
   return "general";
 }
 
-function list(value?: string, max = 3): string[] {
+export function list(value?: string, max = 3): string[] {
   return (value || "").split(",").map(x => x.trim()).filter(Boolean).slice(0, max);
+}
+
+export function isFreeModelId(model: string): boolean {
+  const value = model.trim().toLowerCase();
+  return value === "openrouter/free" || value.endsWith(":free");
 }
 
 async function callWorkersAI(env: Env, messages: Message[]): Promise<ModelReply> {
@@ -135,14 +140,17 @@ async function callWorkersAI(env: Env, messages: Message[]): Promise<ModelReply>
 
 async function callOpenRouter(env: Env, messages: Message[], task: "coding" | "research" | "general"): Promise<ModelReply> {
   if (!env.OPENROUTER_API_KEY) throw new Error("OpenRouter is not configured");
-  const primary = task === "coding" && env.OPENROUTER_CODING_MODEL
+  const configured = task === "coding" && env.OPENROUTER_CODING_MODEL
     ? env.OPENROUTER_CODING_MODEL
     : task === "research" && env.OPENROUTER_RESEARCH_MODEL
       ? env.OPENROUTER_RESEARCH_MODEL
       : env.OPENROUTER_MODEL || "openrouter/free";
-  const models = [primary, ...list(env.OPENROUTER_FALLBACK_MODELS, 2).filter(x => x !== primary)];
-  // Free router chooses a current free model with the required capabilities.
-  // Explicit IDs use OpenRouter's ordered model fallback array.
+  // Enforce zero-spend mode in code: paid IDs are replaced by the free router,
+  // and only explicit :free model variants are eligible as fallbacks.
+  const primary = isFreeModelId(configured) ? configured : "openrouter/free";
+  const freeFallbacks = list(env.OPENROUTER_FALLBACK_MODELS, 2)
+    .filter(x => isFreeModelId(x) && x !== primary);
+  const models = [primary, ...freeFallbacks];
   const modelSelection = primary === "openrouter/free" ? { model: primary } : { models };
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
@@ -174,7 +182,7 @@ async function callOpenRouter(env: Env, messages: Message[], task: "coding" | "r
 
 async function callGroq(env: Env, messages: Message[]): Promise<ModelReply> {
   if (!env.GROQ_API_KEY) throw new Error("Groq is not configured");
-  const model = env.GROQ_MODEL || "llama-3.3-70b-versatile";
+  const model = env.GROQ_MODEL || "openai/gpt-oss-20b";
   const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
@@ -201,9 +209,10 @@ async function callGroq(env: Env, messages: Message[]): Promise<ModelReply> {
 async function callModel(env: Env, messages: Message[], task: "coding" | "research" | "general"): Promise<ModelReply> {
   const providers: Array<() => Promise<ModelReply>> = [];
   if (env.OPENROUTER_API_KEY) providers.push(() => callOpenRouter(env, messages, task));
-  if (task !== "coding" && env.AI) providers.push(() => callWorkersAI(env, messages));
   if (env.GROQ_API_KEY) providers.push(() => callGroq(env, messages));
-  if (task === "coding" && env.AI) providers.push(() => callWorkersAI(env, messages));
+  // Workers AI has a daily free allocation but can be metered on paid accounts.
+  // Keep it disabled unless the owner explicitly opts in after checking their plan.
+  if (env.ATLAS_ALLOW_WORKERS_AI === "true" && env.AI) providers.push(() => callWorkersAI(env, messages));
   if (!providers.length) throw new Error("No model provider configured. Connect Workers AI, OpenRouter or Groq.");
   const failures: string[] = [];
   for (const provider of providers) {
@@ -219,7 +228,7 @@ export async function runModel(env: Env, messages: Array<{ role: "system" | "use
   return { text: reply.content, provider: reply.provider, model: reply.model };
 }
 
-function decodeHtml(value: string): string {
+export function decodeHtml(value: string): string {
   return value
     .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'")
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
@@ -282,7 +291,7 @@ async function searchWeb(env: Env, query: string): Promise<{ results: Source[]; 
   return { results, provider: "DuckDuckGo", note: results.length ? undefined : "Search returned no parseable results." };
 }
 
-function publicHttpsUrl(raw: string): URL {
+export function publicHttpsUrl(raw: string): URL {
   if (raw.length > 2000) throw new Error("URL is too long");
   const url = new URL(raw);
   if (url.protocol !== "https:" || url.username || url.password) {
