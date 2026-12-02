@@ -2,6 +2,7 @@ from __future__ import annotations
 import os, re, threading, queue, tkinter as tk
 from tkinter import ttk, scrolledtext, messagebox
 import requests, keyring
+from voice_companion import VoiceCompanion
 
 SERVICE = "ATLAS_CLOUD"
 DEFAULT_URL = "https://YOUR-WORKER.workers.dev"
@@ -13,8 +14,10 @@ class AtlasRemote:
         root.geometry("1080x740")
         root.minsize(820,560)
         root.configure(bg="#101722")
+        root.protocol("WM_DELETE_WINDOW",self.close)
         self.events=queue.Queue()
         self.busy=False
+        self.voice_companion=None
         self.conversation_id=keyring.get_password(SERVICE,"conversation_id")
         self.endpoint=keyring.get_password(SERVICE,"endpoint") or DEFAULT_URL
         self.build()
@@ -33,6 +36,7 @@ class AtlasRemote:
         side=ttk.Frame(body,width=205); side.pack(side="left",fill="y",padx=(0,12)); side.pack_propagate(False)
         ttk.Label(side,text="CLOUD STATUS").pack(anchor="w")
         ttk.Button(side,text="Test connection",command=self.health).pack(fill="x",pady=6)
+        ttk.Button(side,text="Connect phone microphone",command=self.phone_mic).pack(fill="x",pady=4)
         ttk.Separator(side).pack(fill="x",pady=10)
         ttk.Label(side,text="PERSISTENT MEMORY").pack(anchor="w")
         ttk.Button(side,text="View cloud memories",command=self.memory).pack(fill="x",pady=6)
@@ -90,6 +94,51 @@ class AtlasRemote:
             if source_lines: metadata += "\n\nSources used:\n" + source_lines
             return f"{data.get('answer','No answer returned')}{metadata}"
         self.run("Cloud agent is planning, researching and working…",work)
+    def phone_mic(self):
+        if self.voice_companion:
+            self.stop_phone_mic()
+            return
+        def work():
+            companion=VoiceCompanion(self.send_voice_text,lambda message:self.events.put(("voice_status",message)))
+            self.voice_companion=companion
+            try:
+                url,code=companion.start()
+                return {"phone_link":url,"pairing_code":code}
+            except Exception:
+                self.voice_companion=None
+                raise
+        self.run("Starting the private phone microphone link…",work)
+    def send_voice_text(self,message):
+        r=self.request("/api/agent","POST",{"message":message,"conversation_id":self.conversation_id})
+        r.raise_for_status(); data=r.json()
+        self.conversation_id=data.get("conversation_id",self.conversation_id)
+        if self.conversation_id:
+            keyring.set_password(SERVICE,"conversation_id",self.conversation_id)
+        return {"answer":data.get("answer","No answer returned"),"provider":data.get("provider","unknown"),"model":data.get("model","default")}
+    def stop_phone_mic(self):
+        companion=self.voice_companion
+        self.voice_companion=None
+        if companion:
+            companion.stop()
+        self.write("PHONE MIC","Private phone voice session stopped. The link and paired phone session are now invalid.")
+    def show_phone_link(self,url,code):
+        w=tk.Toplevel(self.root); w.title("ATLAS — Connect your phone"); w.geometry("570x360"); w.transient(self.root)
+        ttk.Label(w,text="Your private phone microphone link",font=("Segoe UI",16,"bold")).pack(anchor="w",padx=18,pady=(18,8))
+        ttk.Label(w,text="Connect your phone to the same hotspot, open this HTTPS link in Chrome or Safari, then enter the pairing code below.",wraplength=520).pack(anchor="w",padx=18,pady=4)
+        link=tk.StringVar(value=url)
+        entry=ttk.Entry(w,textvariable=link,font=("Segoe UI",10)); entry.pack(fill="x",padx=18,pady=10)
+        ttk.Label(w,text="ONE-TIME PAIRING CODE",font=("Segoe UI",9,"bold")).pack(anchor="w",padx=18,pady=(8,2))
+        ttk.Label(w,text=code,font=("Consolas",22,"bold")).pack(anchor="w",padx=18,pady=4)
+        ttk.Label(w,text="This code expires in 10 minutes and can pair only one phone. Stop Phone Mic to invalidate the link. Audio is transcribed locally; only the resulting text is sent to your configured cloud agent.",wraplength=520).pack(anchor="w",padx=18,pady=8)
+        actions=ttk.Frame(w,padding=12); actions.pack(fill="x")
+        def copy_link():
+            self.root.clipboard_clear(); self.root.clipboard_append(url); self.root.update(); messagebox.showinfo("ATLAS","Phone link copied.")
+        ttk.Button(actions,text="Copy phone link",command=copy_link).pack(side="left")
+        ttk.Button(actions,text="Stop phone mic",command=lambda:(self.stop_phone_mic(),w.destroy())).pack(side="right")
+    def close(self):
+        if self.voice_companion:
+            self.stop_phone_mic()
+        self.root.destroy()
     def health(self):
         def work():
             r=requests.get(self.endpoint.rstrip("/")+"/health",timeout=15); r.raise_for_status()
@@ -161,8 +210,15 @@ class AtlasRemote:
     def poll(self):
         try:
             while True:
-                kind,value=self.events.get_nowait(); self.busy=False
-                if kind=="ok" and isinstance(value,dict) and value.get("task_created"):
+                kind,value=self.events.get_nowait()
+                if kind=="voice_status":
+                    self.write("PHONE MIC",value)
+                    continue
+                self.busy=False
+                if kind=="ok" and isinstance(value,dict) and value.get("phone_link"):
+                    self.write("PHONE MIC","Secure phone link is ready. Pair one phone using the code shown in the connection window.")
+                    self.show_phone_link(value.get("phone_link",""),value.get("pairing_code",""))
+                elif kind=="ok" and isinstance(value,dict) and value.get("task_created"):
                     self.task_id.set(value.get("task_id",""))
                     self.write("ATLAS","Durable task queued. Its ID is now in the task-status field.\n"+str(value))
                 else:
