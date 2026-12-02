@@ -270,7 +270,7 @@ async function searchWeb(env: Env, query: string): Promise<{ results: Source[]; 
 }
 
 async function recall(env: Env, query: string): Promise<Array<{ content: string; source: string; created_at: string }>> {
-  const terms = [...new Set(query.toLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter(x => x.length > 3))].slice(0, 6);
+  const terms = [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(x => x.length > 3))].slice(0, 6);
   const matching = terms.length
     ? env.DB.prepare(`SELECT content, source, created_at FROM memories WHERE ${terms.map(() => "content LIKE ?").join(" OR ")} ORDER BY created_at DESC LIMIT 8`)
         .bind(...terms.map(x => `%${x.replace(/[%_]/g, "")}%`))
@@ -344,7 +344,7 @@ export async function runAgent(env: Env, userText: string, conversationId: strin
           messages.push({ role: "tool", tool_call_id: call.id, name: call.name, content: JSON.stringify({ saved: false, error: "Invalid memory category or content length" }) });
           continue;
         }
-        if (/(password|passcode|api[_ -]?key|access[_ -]?token|secret|one[- ]time password|\\botp\\b|credit card|bank account|medical|diagnosis|medication|health condition)/i.test(content)) {
+        if (/(password|passcode|api[_ -]?key|access[_ -]?token|secret|one[- ]time password|\botp\b|credit card|bank account|medical|diagnosis|medication|health condition)/i.test(content)) {
           messages.push({ role: "tool", tool_call_id: call.id, name: call.name, content: JSON.stringify({ saved: false, error: "Sensitive information is not eligible for long-term memory" }) });
           continue;
         }
