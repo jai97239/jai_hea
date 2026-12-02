@@ -2,7 +2,7 @@ name: Build ATLAS for Windows
 
 on:
   push:
-    branches: ["atlas-ai"]
+    branches: ["atlas-ai", "master"]
     paths:
       - "ATLAS_AI/**"
       - ".github/workflows/build-atlas.yml"
@@ -30,7 +30,7 @@ jobs:
         run: python -m py_compile main.py
       - name: Build standalone executable
         working-directory: ATLAS_AI
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name ATLAS main.py
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name ATLAS --collect-all ddgs --collect-all keyring --hidden-import=keyring.backends.Windows main.py
       - name: Upload Windows executable
         uses: actions/upload-artifact@v4
         with:
