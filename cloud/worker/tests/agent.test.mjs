@@ -30,6 +30,9 @@ test("task router separates coding, research, and general work", () => {
 test("free-only model policy rejects paid or ambiguous model identifiers", () => {
   assert.equal(isFreeModelId("openrouter/free"), true);
   assert.equal(isFreeModelId("qwen/qwen3.8-27b:free"), true);
+  assert.equal(isFreeModelId("nvidia/nemotron-3-ultra-550b-a55b:free"), true);
+  assert.equal(isFreeModelId("recursive/flint-v1.0:free"), true);
+  assert.equal(isFreeModelId("baidu/ernie-5.5-flash-preview:free"), true);
   assert.equal(isFreeModelId("openai/gpt-oss-120b"), false);
   assert.equal(isFreeModelId("openai/gpt-oss-20b"), false);
   assert.equal(isFreeModelId("  vendor/model:FREE "), true);
