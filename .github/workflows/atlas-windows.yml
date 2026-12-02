@@ -1,7 +1,7 @@
 name: ATLAS Windows Console — Release QA
 on:
   push:
-    branches: [atlas-cloud-core]
+    branches: [atlas-cloud-core, atlas-release-validation]
     paths:
       - "ATLAS_AI/**"
       - ".github/workflows/atlas-windows.yml"
