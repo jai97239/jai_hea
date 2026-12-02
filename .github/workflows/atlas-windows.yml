@@ -26,8 +26,10 @@ jobs:
           pip install -r ATLAS_AI/requirements.txt
       - name: Syntax check
         run: |
-          python -m py_compile ATLAS_AI/main.py ATLAS_AI/voice_companion.py ATLAS_AI/smoke_tunnel.py
+          python -m py_compile ATLAS_AI/main.py ATLAS_AI/voice_companion.py ATLAS_AI/smoke_tunnel.py ATLAS_AI/smoke_ui.py
           python -m unittest discover -s ATLAS_AI -p 'test_*.py'
+      - name: Launch the desktop UI and verify the animated HUD
+        run: python ATLAS_AI/smoke_ui.py
       - name: Download and execute the pinned Cloudflare Tunnel binary
         run: |
           python -c "import sys; sys.path.insert(0, 'ATLAS_AI'); from voice_companion import ensure_cloudflared; import subprocess; p=ensure_cloudflared(); r=subprocess.run([str(p), '--version'], capture_output=True, text=True, timeout=20); print(r.stdout or r.stderr); assert r.returncode == 0"
