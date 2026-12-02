@@ -260,6 +260,15 @@ class LimitedThreadingHTTPServer(ThreadingHTTPServer):
             self._request_slots.release()
 
 
+def build_tunnel_command(executable: str, local_port: int, allowed_email: str) -> list[str]:
+    email = (allowed_email or '').strip().lower()
+    parts = email.split('@')
+    if not isinstance(local_port, int) or not 1 <= local_port <= 65535:
+        raise ValueError('The local phone server port is invalid.')
+    if len(parts) != 2 or not parts[0] or '.' not in parts[1] or any(ch.isspace() for ch in email):
+        raise ValueError('A valid email address is required for phone-link access verification.')
+    return [str(executable), 'tunnel', '--no-autoupdate', '--url', 'http://127.0.0.1:' + str(local_port), '--allowed-mail', email]
+
 class VoiceCompanion:
     """A one-phone, one-session HTTPS voice companion for the Windows desktop app."""
 
@@ -297,11 +306,7 @@ class VoiceCompanion:
             binary = ensure_cloudflared(self._status)
             self._status("Opening your private HTTPS link…")
             creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            tunnel_command = [
-                str(binary), "tunnel", "--no-autoupdate",
-                "--url", "http://127.0.0.1:" + str(local_port),
-                "--allowed-mail", self.allowed_email,
-            ]
+            tunnel_command = build_tunnel_command(binary, local_port, self.allowed_email)
             self.tunnel = subprocess.Popen(
                 tunnel_command,
                 stdout=subprocess.PIPE,
