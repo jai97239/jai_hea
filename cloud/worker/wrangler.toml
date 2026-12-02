@@ -18,6 +18,8 @@ OPENROUTER_MODEL = "openrouter/free"
 GROQ_MODEL = "openai/gpt-oss-20b"
 WORKERS_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it"
 ATLAS_ALLOW_WORKERS_AI = "false"
+ATLAS_ALLOW_GROQ_FREE = "false"
+ATLAS_ALLOW_TAVILY_FREE = "false"
 # Optional: task-specific OpenRouter model IDs and ordered model fallbacks.
 # IMPORTANT: ATLAS accepts only openrouter/free or model IDs ending in :free.
 # OPENROUTER_CODING_MODEL = "provider/model-id:free"
