@@ -100,7 +100,7 @@ async function agent(env: Env, userText: string, conversationId: string) {
   const memories = await recall(env, userText);
   const history = await env.DB.prepare("SELECT role, content FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 12").bind(conversationId).all<{role:string;content:string}>();
   const messages: Msg[] = [{role:"system",content:SYSTEM + "\nRelevant long-term memory (may be incomplete): " + JSON.stringify(memories)}];
-  const prior = (history.results || []).reverse().map(x => ({ role:(x.role === "assistant" ? "assistant" : "user") as "assistant"|"user", content:x.content }));
+  const rows = (history.results || []).reverse();\n  if (rows.length && rows[rows.length-1].role === "user" && rows[rows.length-1].content === userText) rows.pop();\n  const prior = rows.map(x => ({ role:(x.role === "assistant" ? "assistant" : "user") as "assistant"|"user", content:x.content }));
   messages.push(...prior, {role:"user",content:userText});
   let lastProvider = "none";
   for (let i=0;i<5;i++) {
@@ -159,3 +159,4 @@ export default {
     } catch (e) { return cors(req,env,json({error:"ATLAS request failed",detail:String(e)},500)); }
   }
 };
+\n\nexport class AtlasTaskWorkflow extends WorkflowEntrypoint<Env, { taskId: string; goal: string }> {\n  async run(event: WorkflowEvent<{ taskId: string; goal: string }>, step: WorkflowStep) {\n    const { taskId, goal } = event.payload;\n    await step.do("mark-running", async () => {\n      await this.env.DB.prepare("UPDATE tasks SET status=?, updated_at=? WHERE id=?").bind("running",new Date().toISOString(),taskId).run();\n    });\n    try {\n      const result = await step.do("execute-agent-goal", { retries:{ limit:2, delay:"10 seconds", backoff:"exponential" } }, async () => {\n        const output = await agent(this.env,goal,"task-"+taskId);\n        return output.answer;\n      });\n      await step.do("mark-completed", async () => {\n        await this.env.DB.prepare("UPDATE tasks SET status=?, result=?, updated_at=? WHERE id=?").bind("completed",result,new Date().toISOString(),taskId).run();\n      });\n    } catch (error) {\n      await step.do("mark-failed", async () => {\n        await this.env.DB.prepare("UPDATE tasks SET status=?, error=?, updated_at=? WHERE id=?").bind("failed",String(error).slice(0,4000),new Date().toISOString(),taskId).run();\n      });\n      throw error;\n    }\n  }\n}\n
