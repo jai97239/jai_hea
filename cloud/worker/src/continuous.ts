@@ -1,3 +1,4 @@
+import { runAgent, runModel } from "./index";
 import type { Env } from "./index";
 
 export async function runResearchCycle(env: Env) {
