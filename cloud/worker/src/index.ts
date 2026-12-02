@@ -18,7 +18,8 @@ function cors(req: Request, env: Env, response: Response) {
 }
 async function authorized(req: Request, env: Env) {
   const expected = new TextEncoder().encode(env.ATLAS_ACCESS_TOKEN || "");
-  const supplied = new TextEncoder().encode((req.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, ""));
+  const header = req.headers.get("Authorization") || "";
+  const supplied = new TextEncoder().encode(header.startsWith("Bearer ") ? header.slice(7) : "");
   if (!expected.length || supplied.length !== expected.length) return false;
   let difference = 0;
   for (let i = 0; i < expected.length; i++) difference |= expected[i] ^ supplied[i];
