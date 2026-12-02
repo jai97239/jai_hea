@@ -110,6 +110,11 @@ export function isFreeModelId(model: string): boolean {
   return value === "openrouter/free" || value.endsWith(":free");
 }
 
+export function isSafeMemoryContent(content: string): boolean {
+  if (!content.trim() || content.length > 1000) return false;
+  return !/(password|passcode|api[_ -]?key|access[_ -]?token|secret|one[- ]time password|\\botp\\b|credit card|bank account|medical|diagnosis|medication|health condition)/i.test(content);
+}
+
 async function callWorkersAI(env: Env, messages: Message[]): Promise<ModelReply> {
   if (!env.AI) throw new Error("Workers AI is not configured");
   const model = env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it";
@@ -462,7 +467,7 @@ export async function runAgent(env: Env, userText: string, conversationId: strin
         const kind = String(call.arguments.kind || "");
         const content = String(call.arguments.content || "").trim();
         const source = String(call.arguments.source || "ATLAS").slice(0, 200);
-        if (!["preference", "project", "decision", "workflow"].includes(kind) || !content || content.length > 1000) {
+        if (!["preference", "project", "decision", "workflow"].includes(kind) || !isSafeMemoryContent(content)) {
           messages.push({ role: "tool", tool_call_id: call.id, name: call.name, content: JSON.stringify({ saved: false, error: "Invalid memory category or content length" }) });
           continue;
         }
