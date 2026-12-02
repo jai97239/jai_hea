@@ -10,10 +10,10 @@ ATLAS is being rebuilt as a cloud-first personal agent. The Windows executable i
 ## Current implementation status
 - [x] Cloud-first architecture branch created without changing `master`.
 - [x] Authenticated Worker API and D1 schema for chat history, memories and tasks.
-- [x] Task-aware model adapter with Workers AI, OpenRouter and Groq fallback.
+- [x] Task-aware free-only model adapter using OpenRouter's free router and optional Groq Free-tier fallback; paid OpenRouter model IDs are blocked.
 - [x] Optional Tavily web-search tool loop.
 - [x] Windows console changed to call the remote API and store its access token in Windows Credential Manager.
-- [x] Continuous research focus with a 15-minute cloud scheduler, persistent research log, pause control and nightly report at 22:00 India time.
+- [x] Continuous research focus with five scheduled cloud cycles per day, persistent research log, pause control and nightly report at 22:00 India time.
 - [x] Nightly report is stored in cloud memory for future sessions.
 - [x] Windows EXE build workflow added.
 - [ ] Create and bind the live D1 database.
@@ -21,6 +21,8 @@ ATLAS is being rebuilt as a cloud-first personal agent. The Windows executable i
 - [ ] Deploy Worker and verify live health/chat/memory endpoints.
 - [ ] Connect and test the EXE against the deployed URL.
 - [x] Add Cloudflare Workflows for persistent background execution.
+- [x] Enforce free-only OpenRouter model routes and disable metered Workers AI by default.
+- [x] Add unit and security regression tests to GitHub Actions.
 - [ ] Add OAuth integrations and isolated code-execution sandbox.
 
 **This branch is not yet a live deployed AI service.** No Cloudflare account was accessed or changed, no secrets were configured, and no live cloud endpoint exists yet. The backend README contains exact deployment steps. Continuous research starts when the owner sets a focus in the desktop app after deployment; it continues on the cloud schedule without the PC running.
