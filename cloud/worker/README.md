@@ -22,7 +22,7 @@ Run `npm install`, `npx wrangler types`, and `npm run typecheck` before deployme
 ## Deploy
 1. Install Node.js 20+ and run `npm install` in this directory.
 2. Create a D1 database: `npx wrangler d1 create atlas-memory`. Put the returned database ID in `wrangler.toml`.
-3. Apply all migrations: `npx wrangler d1 migrations apply atlas-memory --remote`. This includes the request-rate-limit table in migration 0003.
+3. Apply all migrations: `npx wrangler d1 migrations apply atlas-memory --remote`. This applies all migrations, including request limits (0003) and focus-isolated research notes (0004).
 4. Set a long random access token: `npx wrangler secret put ATLAS_ACCESS_TOKEN`.
 5. Add provider secrets: `OPENROUTER_API_KEY`, `GROQ_API_KEY`, and optionally `TAVILY_API_KEY`. Workers AI is enabled by binding; DuckDuckGo HTML is the best-effort keyless search fallback.
 6. Optional model routing variables: `OPENROUTER_CODING_MODEL`, `OPENROUTER_RESEARCH_MODEL`, and `OPENROUTER_FALLBACK_MODELS` (comma-separated model IDs). Model IDs must be available to your OpenRouter account. Keep fallback entries on `:free` variants if you require a free-only route; otherwise the fallback actually selected may incur its own charge.
@@ -44,7 +44,7 @@ Run `npm install`, `npx wrangler types`, and `npm run typecheck` before deployme
 All API calls except `/health` require `Authorization: Bearer <ATLAS_ACCESS_TOKEN>`.
 
 ## Important boundaries
-This source is not a deployed service until a Cloudflare account, D1 database, secrets and Worker deployment are configured and verified. Continuous research requires at least one configured model provider. Tavily is recommended for more reliable search; DuckDuckGo HTML is a best-effort fallback. Free quotas and model availability are finite and can change; retries and fallback cannot promise 24/7 availability. Memory and research notes improve ATLAS's context and process, but do not retrain the underlying foundation models.
+This source is not a deployed service until a Cloudflare account, D1 database, secrets and Worker deployment are configured and verified. Continuous research runs one claimed cycle per 15-minute schedule and isolates research notes by focus goal. It requires at least one configured model provider. Tavily is recommended for more reliable search; DuckDuckGo HTML is a best-effort fallback. Free quotas and model availability are finite and can change; retries and fallback cannot promise 24/7 availability. Memory and research notes improve ATLAS's context and process, but do not retrain the underlying foundation models.
 
 OpenRouter's free router has provider-dependent availability and free-tier daily/request limits; fallback models may also have their own limits. Cloudflare Workers AI usage and limits depend on the account plan. Public page fetching is HTTPS-only, follows at most three redirects, rejects local/private hosts and IP literals, and caps response size. API requests are size-limited and rate-limited per client. Provider readiness is shown by `GET /api/status`; this checks configuration only, not live provider availability or model quality. Model fallback is a routing policy, not a live benchmark leaderboard. OpenRouter can fail over to the next configured model; check the billing/model returned for each request and do not add paid fallback IDs unless you accept those charges.
 
