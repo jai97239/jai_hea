@@ -9,7 +9,7 @@ Cloud-hosted agent API. The Windows client is intended to be a thin remote conso
 - Optional Tavily web search and a bounded research/tool loop.
 - Explicit approval boundary for purchases, publishing, sending, deletion, access changes and other consequential actions.
 
-## Deploy
+## Development checks\nRun `npm install`, `npx wrangler types`, and `npm run typecheck` before deployment. GitHub Actions also runs the Worker type check on changes to this folder.\n\n## Deploy
 1. Install Node.js 20+ and run `npm install` in this directory.
 2. Create a D1 database: `npx wrangler d1 create atlas-memory`. Put the returned database ID in `wrangler.toml`.
 3. Apply the migration: `npx wrangler d1 migrations apply atlas-memory --remote`.
