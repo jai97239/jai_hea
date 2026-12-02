@@ -36,7 +36,8 @@ class AtlasRemote:
         side=ttk.Frame(body,width=205); side.pack(side="left",fill="y",padx=(0,12)); side.pack_propagate(False)
         ttk.Label(side,text="CLOUD STATUS").pack(anchor="w")
         ttk.Button(side,text="Test connection",command=self.health).pack(fill="x",pady=6)
-        ttk.Button(side,text="Connect phone microphone",command=self.phone_mic).pack(fill="x",pady=4)
+        self.phone_button=ttk.Button(side,text="Connect phone microphone",command=self.phone_mic)
+        self.phone_button.pack(fill="x",pady=4)
         ttk.Separator(side).pack(fill="x",pady=10)
         ttk.Label(side,text="PERSISTENT MEMORY").pack(anchor="w")
         ttk.Button(side,text="View cloud memories",command=self.memory).pack(fill="x",pady=6)
@@ -125,6 +126,8 @@ class AtlasRemote:
     def stop_phone_mic(self):
         companion=self.voice_companion
         self.voice_companion=None
+        if hasattr(self,"phone_button"):
+            self.phone_button.configure(text="Connect phone microphone")
         if companion:
             companion.stop()
         self.write("PHONE MIC","Private phone voice session stopped. The link and paired phone session are now invalid.")
@@ -232,6 +235,7 @@ class AtlasRemote:
                     continue
                 self.busy=False
                 if kind=="ok" and isinstance(value,dict) and value.get("phone_link"):
+                    self.phone_button.configure(text="Stop phone microphone")
                     self.write("PHONE MIC","Secure phone link is ready. Pair one phone using the code shown in the connection window.")
                     self.show_phone_link(value.get("phone_link",""),value.get("pairing_code",""))
                 elif kind=="ok" and isinstance(value,dict) and value.get("task_created"):
