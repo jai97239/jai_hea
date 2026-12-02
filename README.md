@@ -13,15 +13,17 @@ ATLAS is being rebuilt as a cloud-first personal agent. The Windows executable i
 - [x] Task-aware model adapter with Workers AI, OpenRouter and Groq fallback.
 - [x] Optional Tavily web-search tool loop.
 - [x] Windows console changed to call the remote API and store its access token in Windows Credential Manager.
+- [x] Continuous research focus with a 15-minute cloud scheduler, persistent research log, pause control and nightly report at 22:00 India time.
+- [x] Nightly report is stored in cloud memory for future sessions.
 - [x] Windows EXE build workflow added.
 - [ ] Create and bind the live D1 database.
 - [ ] Configure cloud secrets and model/search providers.
 - [ ] Deploy Worker and verify live health/chat/memory endpoints.
 - [ ] Connect and test the EXE against the deployed URL.
-- [ ] Add Cloudflare Workflows for persistent background execution.
+- [x] Add Cloudflare Workflows for persistent background execution.
 - [ ] Add OAuth integrations and isolated code-execution sandbox.
 
-**This branch is not yet a live deployed AI service.** No Cloudflare account was accessed or changed, no secrets were configured, and no live cloud endpoint exists yet. The backend README contains exact deployment steps.
+**This branch is not yet a live deployed AI service.** No Cloudflare account was accessed or changed, no secrets were configured, and no live cloud endpoint exists yet. The backend README contains exact deployment steps. Continuous research starts when the owner sets a focus in the desktop app after deployment; it continues on the cloud schedule without the PC running.
 
 ## Safety and autonomy
 ATLAS should autonomously infer plans, research, choose safe defaults, verify work and save useful memories. Spending money, publishing, sending messages, deleting/sharing data, changing permissions or affecting third parties requires explicit owner approval. Provider quotas and availability are finite; fallback is best-effort, not a guarantee of uninterrupted service.
