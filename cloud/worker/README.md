@@ -18,7 +18,7 @@ Cloud-hosted personal agent API. The Windows executable is a remote console; rea
 
 ## Private phone voice
 
-- Local speech recognition uses `faster-whisper` with PyAV pinned to `18.1.0`. Do not upgrade PyAV to 19.x while the published faster-whisper 1.2.1 still passes the removed `metadata_errors` parameter to `av.open()`. Windows CI synthesizes a short speech sample and verifies a real local transcription before packaging the EXE.
+- Local speech recognition uses `faster-whisper` with PyAV pinned to `18.1.1`. Do not downgrade to yanked PyAV 18.1.0 or upgrade to PyAV 19.x while the published faster-whisper 1.2.1 still passes the removed `metadata_errors` parameter to `av.open()`. Windows CI synthesizes a short speech sample and verifies a real local transcription before packaging the EXE.
 
 
 The Windows console includes **Connect phone microphone**. It starts a loopback-only companion on the PC and creates a temporary HTTPS Quick Tunnel so the phone browser can request microphone permission without installing a separate phone app.
