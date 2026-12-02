@@ -1,0 +1,23 @@
+name = "atlas-cloud-core"
+main = "src/index.ts"
+compatibility_date = "2026-11-15"
+compatibility_flags = ["nodejs_compat"]
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "atlas-memory"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[vars]
+ALLOWED_ORIGIN = "https://REPLACE-WITH-ATLAS-CLIENT-DOMAIN"
+OPENROUTER_MODEL = "openai/gpt-oss-120b:free"
+GROQ_MODEL = "llama-3.3-70b-versatile"
+
+# Add secrets with: npx wrangler secret put ATLAS_ACCESS_TOKEN
+# npx wrangler secret put OPENROUTER_API_KEY
+# npx wrangler secret put GROQ_API_KEY
+# npx wrangler secret put TAVILY_API_KEY
