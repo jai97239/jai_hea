@@ -117,7 +117,7 @@ def _app_data_dir() -> Path:
 
 
 CLOUDFLARED_VERSION = "2026.11.2"
-CLOUDFLARED_SHA256 = "2493dbc168923bb3e59e5e7716f71deced92992eea9acd6e9d74f84ac7751343"
+CLOUDFLARED_SHA256 = "555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113"
 
 
 def ensure_cloudflared(status_callback=None) -> Path:
