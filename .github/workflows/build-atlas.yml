@@ -1,0 +1,40 @@
+name: Build ATLAS for Windows
+
+on:
+  push:
+    branches: ["atlas-ai"]
+    paths:
+      - "ATLAS_AI/**"
+      - ".github/workflows/build-atlas.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        working-directory: ATLAS_AI
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Validate Python source
+        working-directory: ATLAS_AI
+        run: python -m py_compile main.py
+      - name: Build standalone executable
+        working-directory: ATLAS_AI
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name ATLAS main.py
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: ATLAS-Windows
+          path: ATLAS_AI/dist/ATLAS.exe
+          if-no-files-found: error
+          retention-days: 14
