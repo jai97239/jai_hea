@@ -270,12 +270,21 @@ async function searchWeb(env: Env, query: string): Promise<{ results: Source[]; 
 }
 
 async function recall(env: Env, query: string): Promise<Array<{ content: string; source: string; created_at: string }>> {
-  const terms = [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(x => x.length > 3))].slice(0, 6);
-  if (!terms.length) return [];
-  const clauses = terms.map(() => "content LIKE ?").join(" OR ");
-  const rows = await env.DB.prepare(`SELECT content, source, created_at FROM memories WHERE ${clauses} ORDER BY created_at DESC LIMIT 8`)
-    .bind(...terms.map(x => `%${x.replace(/[%_]/g, "")}%`)).all<{ content: string; source: string; created_at: string }>();
-  return rows.results || [];
+  const terms = [...new Set(query.toLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter(x => x.length > 3))].slice(0, 6);
+  const matching = terms.length
+    ? env.DB.prepare(`SELECT content, source, created_at FROM memories WHERE ${terms.map(() => "content LIKE ?").join(" OR ")} ORDER BY created_at DESC LIMIT 8`)
+        .bind(...terms.map(x => `%${x.replace(/[%_]/g, "")}%`))
+        .all<{ content: string; source: string; created_at: string }>()
+    : Promise.resolve({ results: [] as Array<{ content: string; source: string; created_at: string }> });
+  const durable = env.DB.prepare(
+    "SELECT content, source, created_at FROM memories WHERE kind IN ('preference','project','decision','workflow') ORDER BY created_at DESC LIMIT 10"
+  ).all<{ content: string; source: string; created_at: string }>();
+  const [matchedRows, durableRows] = await Promise.all([matching, durable]);
+  const unique = new Map<string, { content: string; source: string; created_at: string }>();
+  for (const row of [...(matchedRows.results || []), ...(durableRows.results || [])]) {
+    if (!unique.has(row.content)) unique.set(row.content, row);
+  }
+  return [...unique.values()].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 12);
 }
 
 export async function runAgent(env: Env, userText: string, conversationId: string): Promise<{
