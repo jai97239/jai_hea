@@ -36,10 +36,17 @@ class AtlasRemote:
         ttk.Separator(side).pack(fill="x",pady=10)
         ttk.Label(side,text="PERSISTENT MEMORY").pack(anchor="w")
         ttk.Button(side,text="View cloud memories",command=self.memory).pack(fill="x",pady=6)
+        ttk.Separator(side).pack(fill="x",pady=10)
+        ttk.Label(side,text="CONTINUOUS RESEARCH").pack(anchor="w")
+        self.focus_goal=tk.StringVar()
+        ttk.Entry(side,textvariable=self.focus_goal).pack(fill="x",pady=6)
+        ttk.Button(side,text="Start all-day research",command=self.start_focus).pack(fill="x")
+        ttk.Button(side,text="Pause research",command=self.pause_focus).pack(fill="x",pady=5)
+        ttk.Button(side,text="Nightly learning report",command=self.report).pack(fill="x")
         ttk.Label(side,text="BACKGROUND TASKS").pack(anchor="w",pady=(16,0))
         self.task_goal=tk.StringVar()
         ttk.Entry(side,textvariable=self.task_goal).pack(fill="x",pady=6)
-        ttk.Button(side,text="Create task record",command=self.create_task).pack(fill="x")
+        ttk.Button(side,text="Create background task",command=self.create_task).pack(fill="x")
         ttk.Label(side,text="Your PC is only the console. The cloud service stores conversations and memory.",wraplength=190).pack(side="bottom",anchor="w")
         self.out=scrolledtext.ScrolledText(body,bg="#0b111a",fg="#e7edf5",insertbackground="white",wrap="word",font=("Segoe UI",10),relief="flat",padx=14,pady=12)
         self.out.pack(side="left",fill="both",expand=True)
@@ -91,6 +98,24 @@ class AtlasRemote:
             r=self.request("/api/tasks","POST",{"goal":goal}); r.raise_for_status()
             return "Task record: "+str(r.json())
         self.run("Creating cloud task record…",work)
+    def start_focus(self):
+        goal=self.focus_goal.get().strip()
+        if not goal:return
+        def work():
+            r=self.request("/api/focus","POST",{"goal":goal}); r.raise_for_status()
+            return "Continuous research started in the cloud. It will run on scheduled cycles and prepare a nightly report. "+str(r.json())
+        self.run("Starting continuous cloud research…",work)
+    def pause_focus(self):
+        def work():
+            r=self.request("/api/focus/pause","POST",{}); r.raise_for_status()
+            return "Continuous research paused. "+str(r.json())
+        self.run("Pausing continuous research…",work)
+    def report(self):
+        def work():
+            r=self.request("/api/reports"); r.raise_for_status()
+            rows=r.json()
+            return "\n\n".join(x.get("report_date","")+"\n"+x.get("summary","") for x in rows) or "No nightly reports have been generated yet."
+        self.run("Loading nightly research reports…",work)
     def settings(self):
         w=tk.Toplevel(self.root); w.title("ATLAS Cloud Settings"); w.geometry("570x300"); w.transient(self.root)
         ttk.Label(w,text="Deployed Cloudflare Worker URL").pack(anchor="w",padx=16,pady=(18,4))
