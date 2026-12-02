@@ -78,9 +78,26 @@ function list(value?: string, max = 3): string[] {
 async function callWorkersAI(env: Env, messages: Message[]): Promise<ModelReply> {
   if (!env.AI) throw new Error("Workers AI is not configured");
   const model = env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it";
+  // Workers AI binding uses its native tool schema (name/description/parameters),
+  // while OpenRouter/Groq use OpenAI's {type:"function",function:{...}} envelope.
+  const cloudflareMessages = messages.map((message) => {
+    if (message.role === "assistant" && message.tool_calls?.length) {
+      const calls = message.tool_calls.map((call) => ({
+        name: call.function.name,
+        arguments: parseObject(call.function.arguments)
+      }));
+      return { role: "assistant", content: message.content || JSON.stringify(calls) };
+    }
+    return { role: message.role, content: message.content };
+  });
   const output = await env.AI.run(model, {
-    messages,
-    tools: [searchTool],
+    messages: cloudflareMessages,
+    tools: [{
+      name: searchTool.name,
+      description: searchTool.description,
+      parameters: searchTool.parameters
+    }],
+    tool_choice: "auto",
     max_tokens: 1800,
     temperature: 0.2
   } as any) as any;
