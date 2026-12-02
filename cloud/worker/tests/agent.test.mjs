@@ -4,6 +4,8 @@ import {
   decodeHtml,
   isFreeModelId,
   isSafeMemoryContent,
+  enabledModelProviders,
+  isTavilyEnabled,
   normalizeCalls,
   publicHttpsUrl,
   taskKind
@@ -21,6 +23,28 @@ test("free-only model policy rejects paid or ambiguous model identifiers", () =>
   assert.equal(isFreeModelId("openai/gpt-oss-120b"), false);
   assert.equal(isFreeModelId("openai/gpt-oss-20b"), false);
   assert.equal(isFreeModelId("  vendor/model:FREE "), true);
+});
+
+test("zero-spend default only enables the OpenRouter Free router", () => {
+  assert.deepEqual(enabledModelProviders({
+    OPENROUTER_API_KEY: "free-key",
+    GROQ_API_KEY: "optional-key",
+    AI: {},
+    ATLAS_ALLOW_GROQ_FREE: "false",
+    ATLAS_ALLOW_WORKERS_AI: "false"
+  }), ["OpenRouter Free"]);
+  assert.equal(isTavilyEnabled({ TAVILY_API_KEY: "optional-key", ATLAS_ALLOW_TAVILY_FREE: "false" }), false);
+});
+
+test("optional inference/search providers require explicit owner opt-in", () => {
+  assert.deepEqual(enabledModelProviders({
+    OPENROUTER_API_KEY: "free-key",
+    GROQ_API_KEY: "groq-free-key",
+    AI: {},
+    ATLAS_ALLOW_GROQ_FREE: "true",
+    ATLAS_ALLOW_WORKERS_AI: "true"
+  }), ["OpenRouter Free", "Groq (opt-in)", "Cloudflare Workers AI (opt-in)"]);
+  assert.equal(isTavilyEnabled({ TAVILY_API_KEY: "tavily-free-key", ATLAS_ALLOW_TAVILY_FREE: "true" }), true);
 });
 
 test("normalizes OpenAI-compatible tool calls", () => {
