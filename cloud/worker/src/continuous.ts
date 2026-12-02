@@ -1,0 +1,32 @@
+import type { Env } from "./index";
+
+export async function runResearchCycle(env: Env) {
+  const focus = await env.DB.prepare("SELECT * FROM focus_sessions WHERE id=1 AND active=1").first<{goal:string}>();
+  if (!focus) return;
+  const notes = await env.DB.prepare("SELECT finding FROM research_notes ORDER BY id DESC LIMIT 12").all<{finding:string}>();
+  const previous = (notes.results || []).reverse().map(x => x.finding).join("\n\n").slice(-12000);
+  const task = "Research goal: " + focus.goal + "\n\nPrevious work:\n" + (previous || "No previous work.") + "\n\nPerform one useful research cycle. Choose the most valuable unresolved question, research it using available web search, compare evidence, record source URLs, dates and uncertainty, avoid repeating prior work, and state the next best question. Do not perform external side effects. Return New findings, Evidence and URLs, Confidence, Next step.";
+  const result = await runAgent(env, task, "continuous-" + Date.now());
+  await env.DB.prepare("INSERT INTO research_notes(finding,sources,provider,created_at) VALUES(?,?,?,?)")
+    .bind(result.answer.slice(0,18000), JSON.stringify(result.sources || []), result.provider, new Date().toISOString()).run();
+  await env.DB.prepare("UPDATE focus_sessions SET updated_at=?, next_run_at=? WHERE id=1")
+    .bind(new Date().toISOString(), new Date(Date.now()+15*60*1000).toISOString()).run();
+  await env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES(?,?,?)")
+    .bind("research_cycle", JSON.stringify({provider:result.provider,steps:result.steps}), new Date().toISOString()).run();
+}
+
+export async function writeNightlyReport(env: Env) {
+  const notes = await env.DB.prepare("SELECT finding,provider,created_at FROM research_notes WHERE created_at >= ? ORDER BY id ASC")
+    .bind(new Date(Date.now()-24*60*60*1000).toISOString()).all<{finding:string;provider:string;created_at:string}>();
+  if (!notes.results?.length) return;
+  const body = notes.results.map((x,i) => "Cycle " + (i+1) + " / " + x.created_at + " / " + x.provider + "\n" + x.finding).join("\n\n");
+  const result = await runModel(env, [
+    {role:"system",content:"Write a concise evidence-led nightly report. Separate verified facts from hypotheses. Never invent results."},
+    {role:"user",content:"Summarize today's research. Include source links present in notes, uncertainty, failures, progress and best next steps.\n\n"+body}
+  ]);
+  const day = new Date().toISOString().slice(0,10);
+  await env.DB.prepare("INSERT INTO daily_reports(report_date,summary,created_at) VALUES(?,?,?) ON CONFLICT(report_date) DO UPDATE SET summary=excluded.summary,created_at=excluded.created_at")
+    .bind(day,result.text,new Date().toISOString()).run();
+  await env.DB.prepare("INSERT INTO memories(kind,content,source,created_at) VALUES(?,?,?,?)")
+    .bind("daily_research",result.text,"ATLAS nightly report",new Date().toISOString()).run();
+}
