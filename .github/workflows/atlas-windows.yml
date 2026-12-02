@@ -5,6 +5,10 @@ on:
     paths:
       - "ATLAS_AI/**"
       - ".github/workflows/atlas-windows.yml"
+  pull_request:
+    paths:
+      - "ATLAS_AI/**"
+      - ".github/workflows/atlas-windows.yml"
   workflow_dispatch:
 permissions:
   contents: read
