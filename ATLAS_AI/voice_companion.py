@@ -304,45 +304,104 @@ class VoiceCompanion:
         local_port = self.server.server_address[1]
         try:
             binary = ensure_cloudflared(self._status)
-            self._status("Opening your private HTTPS link…")
-            creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             tunnel_command = build_tunnel_command(binary, local_port, self.allowed_email)
-            self.tunnel = subprocess.Popen(
-                tunnel_command,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                bufsize=1,
-                creationflags=creation_flags,
-            )
-            output = queue.Queue()
+            creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            failures = []
 
-            def read_output():
-                if self.tunnel and self.tunnel.stdout:
-                    for line in self.tunnel.stdout:
-                        output.put(line)
+            for attempt in range(1, 4):
+                if self._stop.is_set():
+                    raise RuntimeError("Phone-link startup was cancelled.")
+                self._status(
+                    "Opening your HTTPS phone link…"
+                    if attempt == 1 else
+                    "Retrying secure phone-link creation (" + str(attempt) + "/3)…"
+                )
+                output = queue.Queue()
+                process = subprocess.Popen(
+                    tunnel_command,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    bufsize=1,
+                    creationflags=creation_flags,
+                )
+                self.tunnel = process
 
-            threading.Thread(target=read_output, daemon=True).start()
-            deadline = time.monotonic() + 30
-            while time.monotonic() < deadline and not self._stop.is_set():
-                if self.tunnel.poll() is not None:
-                    raise RuntimeError("The secure-link process stopped unexpectedly.")
-                try:
-                    line = output.get(timeout=0.25)
-                except queue.Empty:
-                    continue
-                match = TUNNEL_RE.search(line)
-                if match:
-                    self.url = match.group(0)
+                def read_output(proc=process, target=output):
+                    if proc.stdout:
+                        for line in proc.stdout:
+                            target.put(line)
+
+                threading.Thread(target=read_output, daemon=True).start()
+                deadline = time.monotonic() + 35
+                observed = []
+                tunnel_url = ""
+
+                while time.monotonic() < deadline and not self._stop.is_set():
+                    try:
+                        line = output.get(timeout=0.25)
+                    except queue.Empty:
+                        if process.poll() is not None:
+                            break
+                        continue
+                    clean_line = line.strip()
+                    if clean_line:
+                        observed.append(clean_line[-1000:])
+                        observed = observed[-16:]
+                    match = TUNNEL_RE.search(line)
+                    if match:
+                        tunnel_url = match.group(0)
+                        break
+                    if process.poll() is not None:
+                        break
+
+                if tunnel_url and process.poll() is None and not self._stop.is_set():
+                    self.url = tunnel_url
                     self._status("Secure phone link is ready.")
                     return self.url, self.pairing_code
-            raise RuntimeError("The secure phone link did not start. Check your PC's internet connection and try again.")
+
+                exit_code = process.poll()
+                # Drain anything already written so the failure message is actionable.
+                while True:
+                    try:
+                        extra = output.get_nowait().strip()
+                    except queue.Empty:
+                        break
+                    if extra:
+                        observed.append(extra[-1000:])
+                        observed = observed[-16:]
+
+                if exit_code is None:
+                    try:
+                        process.terminate()
+                        process.wait(timeout=3)
+                    except Exception:
+                        try:
+                            process.kill()
+                        except Exception:
+                            pass
+
+                detail = "\n".join(observed[-8:]) or "cloudflared exited without diagnostic output"
+                failures.append(
+                    "Attempt " + str(attempt) +
+                    " (exit " + str(exit_code if exit_code is not None else "timeout") +
+                    "): " + detail
+                )
+                self.tunnel = None
+                if self._stop.is_set():
+                    raise RuntimeError("Phone-link startup was cancelled.")
+                if attempt < 3:
+                    time.sleep(1.5)
+
+            raise RuntimeError(
+                "Cloudflare could not create a temporary phone link after three attempts.\n\n"
+                + "\n\n".join(failures)
+            )
         except Exception:
             self.stop()
             raise
-
     def stop(self):
         self._stop.set()
         if self.tunnel:
