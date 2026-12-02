@@ -31,8 +31,28 @@ class RequestError extends Error {
 async function readJson(req: Request, maxBytes = 65536): Promise<any> {
   const declared = Number(req.headers.get("Content-Length") || "0");
   if (declared > maxBytes) throw new RequestError(413, "Request body is too large");
-  const raw = await req.text();
-  if (new TextEncoder().encode(raw).byteLength > maxBytes) throw new RequestError(413, "Request body is too large");
+  if (!req.body) throw new RequestError(400, "Request body is required");
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new RequestError(413, "Request body is too large");
+    }
+    chunks.push(value);
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const raw = new TextDecoder().decode(merged);
   try { return JSON.parse(raw); } catch { throw new RequestError(400, "Request body must be valid JSON"); }
 }
 async function enforceRateLimit(req: Request, env: Env, path: string): Promise<boolean> {
@@ -107,6 +127,9 @@ export default {
         const b = await readJson(req,24576) as {content?:unknown;kind?:unknown;source?:unknown};
         if (typeof b.content !== "string" || !b.content.trim()) return cors(req,env,json({error:"content is required"},400));
         if (b.content.length > 12000) return cors(req,env,json({error:"memory exceeds 12,000 characters"},413));
+        if (/(password|passcode|api[_ -]?key|access[_ -]?token|secret|one[- ]time password|\\botp\\b|credit card|bank account|medical|diagnosis|medication|health condition)/i.test(b.content)) {
+          return cors(req,env,json({error:"Sensitive information cannot be stored in long-term memory"},400));
+        }
         const kind = typeof b.kind === "string" ? b.kind.slice(0,40) : "note";
         const source = typeof b.source === "string" ? b.source.slice(0,200) : "user";
         await env.DB.prepare("INSERT INTO memories(kind,content,source,created_at) VALUES(?,?,?,?)").bind(kind,b.content,source,new Date().toISOString()).run();
