@@ -44,14 +44,37 @@ async function recall(env: Env, query: string) {
   return rows.results || [];
 }
 async function searchWeb(env: Env, query: string) {
-  if (!env.TAVILY_API_KEY) return { results: [], note: "Web search is not configured yet." };
-  const res = await fetch("https://api.tavily.com/search", {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ api_key: env.TAVILY_API_KEY, query, search_depth: "advanced", max_results: 6, include_answer: false })
+  if (env.TAVILY_API_KEY) {
+    try {
+      const res = await fetch("https://api.tavily.com/search", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ api_key: env.TAVILY_API_KEY, query, search_depth: "advanced", max_results: 6, include_answer: false })
+      });
+      if (res.ok) {
+        const data = await res.json() as { results?: Array<{title?:string,url?:string,content?:string}> };
+        return { results: (data.results || []).map(x => ({ title:x.title, url:x.url, snippet:x.content })) };
+      }
+    } catch {}
+  }
+  // Keyless fallback: DuckDuckGo's public HTML results. It may rate-limit; provider failures are retried next scheduled cycle.
+  const response = await fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query), {
+    headers: { "User-Agent":"Mozilla/5.0 (compatible; ATLASResearch/1.0)", "Accept":"text/html" }
   });
-  if (!res.ok) throw new Error(`Search provider error: ${res.status}`);
-  const data = await res.json() as { results?: Array<{title?:string,url?:string,content?:string}> };
-  return { results: (data.results || []).map(x => ({ title:x.title, url:x.url, snippet:x.content })) };
+  if (!response.ok) throw new Error("All web search providers unavailable: " + response.status);
+  const html = await response.text();
+  const decode = (s:string) => s.replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;|&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">");
+  const results:Array<{title:string;url:string;snippet:string}> = [];
+  const blocks = html.split(/class="result results_links/).slice(1,8);
+  for (const block of blocks) {
+    const a = block.match(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+    const sn = block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/div>/i);
+    if (!a) continue;
+    let url = decode(a[1]);
+    const redirect = url.match(/[?&]uddg=([^&]+)/);
+    if (redirect) { try { url = decodeURIComponent(redirect[1]); } catch {} }
+    results.push({ title:decode(a[2].replace(/<[^>]+>/g,"").trim()), url, snippet:decode((sn?.[1] || "").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim()) });
+  }
+  return { results, note: results.length ? "DuckDuckGo public search fallback" : "Search returned no parseable results." };
 }
 export async function runModel(env: Env, messages: Msg[], task: "general" | "coding" = "general"): Promise<{text:string;provider:string}> {
   const prompt = messages.map(m => `${m.role.toUpperCase()}: ${m.content}`).join("\n\n");
