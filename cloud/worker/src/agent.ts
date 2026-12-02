@@ -214,7 +214,6 @@ async function callGroq(env: Env, messages: Message[]): Promise<ModelReply> {
 async function callModel(env: Env, messages: Message[], task: "coding" | "research" | "general"): Promise<ModelReply> {
   const providers: Array<() => Promise<ModelReply>> = [];
   if (env.OPENROUTER_API_KEY) providers.push(() => callOpenRouter(env, messages, task));
-  if (env.ATLAS_ALLOW_GROQ_FREE === "true" && env.GROQ_API_KEY) providers.push(() => callGroq(env, messages));
   // Workers AI has a daily free allocation but can be metered on paid accounts.
   // Keep it disabled unless the owner explicitly opts in after checking their plan.
   if (env.ATLAS_ALLOW_GROQ_FREE === "true" && env.GROQ_API_KEY) providers.push(() => callGroq(env, messages));
