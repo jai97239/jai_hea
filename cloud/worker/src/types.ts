@@ -12,5 +12,6 @@ export interface Env {
   OPENROUTER_FALLBACK_MODELS?: string;
   GROQ_MODEL?: string;
   WORKERS_AI_MODEL?: string;
+  ATLAS_ALLOW_WORKERS_AI?: string;
   ATLAS_TASKS?: { create(options: { id: string; params: { taskId: string; goal: string } }): Promise<unknown> };
 }
