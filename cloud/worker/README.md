@@ -16,6 +16,19 @@ Cloud-hosted personal agent API. The Windows executable is a remote console; rea
 - Pause control for continuous research.
 - Approval boundary for spending money, publishing, sending, deletion, permission changes and other consequential actions.
 
+## Private phone voice
+
+The Windows console includes **Connect phone microphone**. It starts a loopback-only companion on the PC and creates a temporary HTTPS Quick Tunnel so the phone browser can request microphone permission without installing a separate phone app.
+
+- The local companion binds only to 127.0.0.1; it does not open a listening port on the PC's Wi-Fi/hotspot interface.
+- Each launch generates a 16-character one-time pairing code. It expires after 10 minutes, allows one paired phone, locks after five incorrect attempts, and issues a 12-hour HttpOnly/Secure/SameSite session cookie. Stopping the feature or closing ATLAS kills the tunnel and invalidates the session.
+- The Quick Tunnel URL is technically reachable from the public Internet while active. The URL is not treated as authentication; the pairing code and session cookie gate all voice/chat actions. Keep the pairing code private. Quick Tunnels are temporary development links with changing hostnames and no uptime guarantee.
+- Phone audio is sent over HTTPS through Cloudflare's relay to the PC. It is transcribed on the PC using the local multilingual faster-whisper base model (downloaded on first use to %LOCALAPPDATA%/ATLAS/models). The temporary audio file is deleted after transcription. Only the resulting text is sent to the configured ATLAS Cloud Worker/OpenRouter route for AI reasoning and cloud conversation history.
+- The phone page supports auto language detection, English, Hindi and Gujarati selection, transcript correction before sending, and browser speech playback of ATLAS replies.
+- This version is **push-to-talk**, not a permanently open or real-time streaming microphone. A recording stops automatically after 90 seconds and is limited to 24 MB. The phone and PC both need an Internet connection; using the phone hotspot for the PC is supported.
+
+The Cloudflare Tunnel client is downloaded from the official cloudflare/cloudflared GitHub release and checked against a pinned SHA-256 before use. No Cloudflare account, domain, inbound router port or additional API key is required for the temporary Quick Tunnel.
+
 ## Development checks
 Run `npm install`, `npx wrangler types`, `npm run typecheck`, and `npm test` before deployment. CI also runs `python3 scripts/test-migrations.py` to apply all five migrations to a temporary SQLite database and verify FTS rebuild and triggers. GitHub Actions runs type checks and deterministic unit/security regression tests on branch and pull-request changes. The public repository uses GitHub-hosted standard runners, which GitHub currently lists as free for public repositories.
 
