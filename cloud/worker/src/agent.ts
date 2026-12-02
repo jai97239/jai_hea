@@ -285,18 +285,20 @@ async function searchWeb(env: Env, query: string): Promise<{ results: Source[]; 
 function publicHttpsUrl(raw: string): URL {
   if (raw.length > 2000) throw new Error("URL is too long");
   const url = new URL(raw);
+  if (url.protocol !== "https:" || url.username || url.password) {
+    throw new Error("Only public HTTPS URLs are allowed");
+  }
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
   if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
       host.endsWith(".internal") || host.endsWith(".onion") || host === "metadata.google.internal") {
     throw new Error("Private or local hosts are not allowed");
+  }
   if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
-  if (/^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host)) {
     const octets = host.split(".").map(Number);
     const [a, b] = octets;
     if (octets.some(x => x < 0 || x > 255) || a === 0 || a === 10 || a === 127 ||
-        a === 169 && b === 254 || a === 172 && b >= 16 && b <= 31 ||
-        a === 192 && b === 168 || a >= 224 || a === 100 && b >= 64 && b <= 127) {
+        (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) || a >= 224 || (a === 100 && b >= 64 && b <= 127)) {
       throw new Error("Private, reserved or non-public IP addresses are not allowed");
     }
   }
@@ -317,11 +319,17 @@ async function readLimited(response: Response, maxBytes: number): Promise<string
     const chunk = value.slice(0, maxBytes - total);
     chunks.push(chunk);
     total += chunk.length;
-    if (chunk.length < value.length) { await reader.cancel(); break; }
+    if (chunk.length < value.length) {
+      await reader.cancel();
+      break;
+    }
   }
   const merged = new Uint8Array(total);
   let offset = 0;
-  for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.length; }
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.length;
+  }
   return new TextDecoder("utf-8", { fatal: false }).decode(merged);
 }
 
@@ -333,7 +341,10 @@ async function fetchPage(rawUrl: string): Promise<{ title: string; url: string; 
       method: "GET",
       redirect: "manual",
       signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
-      headers: { "Accept": "text/html, text/plain;q=0.9", "User-Agent": "Mozilla/5.0 (compatible; ATLASResearch/2.0)" }
+      headers: {
+        "Accept": "text/html, text/plain;q=0.9",
+        "User-Agent": "Mozilla/5.0 (compatible; ATLASResearch/2.0)"
+      }
     });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get("Location");
@@ -343,23 +354,28 @@ async function fetchPage(rawUrl: string): Promise<{ title: string; url: string; 
     }
     break;
   }
-  if (!response || !response.ok) throw new Error(`Page fetch failed with HTTP ${response?.status || 0}`);
+  if (!response || !response.ok) {
+    throw new Error("Page fetch failed with HTTP " + (response?.status || 0));
+  }
   const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
-  if (!contentType.includes("text/html") && !contentType.includes("text/plain") && !contentType.includes("application/xhtml+xml")) {
+  if (!contentType.includes("text/html") && !contentType.includes("text/plain") &&
+      !contentType.includes("application/xhtml+xml")) {
     throw new Error("This page type is not supported; ATLAS reads HTML and plain text only");
   }
   const raw = await readLimited(response, 220000);
   let title = current.hostname;
   let content = raw;
+  if (contentType.includes("html") || contentType.includes("xhtml")) {
     const titleMatch = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-    const titleMatch = raw.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i);
-    if (titleMatch) title = decodeHtml(titleMatch[1].replace(/<[^>]+>/g, " ").trim()).slice(0, 240) || title;
+    if (titleMatch) {
+      title = decodeHtml(titleMatch[1].replace(/<[^>]+>/g, " ").trim()).slice(0, 240) || title;
+    }
+    content = raw
       .replace(/<(script|style|noscript|svg|nav|footer|header|form|iframe)[^>]*>[\s\S]*?<\/\1>/gi, " ")
       .replace(/<!--([\s\S]*?)-->/g, " ")
-      .replace(/<!--([\\s\\S]*?)-->/g, " ")
       .replace(/<[^>]+>/g, " ");
+  }
   content = decodeHtml(content).replace(/\s+/g, " ").trim().slice(0, 10000);
-  content = decodeHtml(content).replace(/\\s+/g, " ").trim().slice(0, 10000);
   if (content.length < 80) throw new Error("Page returned too little readable text");
   return { title, url: current.toString(), content };
 }
