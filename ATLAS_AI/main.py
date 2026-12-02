@@ -27,7 +27,7 @@ class AtlasRemote:
         style.configure("TButton",padding=8)
         header=ttk.Frame(self.root,padding=14); header.pack(fill="x")
         ttk.Label(header,text="ATLAS",font=("Segoe UI",24,"bold")).pack(side="left")
-        ttk.Label(header,text="CLOUD AGENT • REMOTE CONSOLE",font=("Segoe UI",9)).pack(side="left",padx=16)
+        ttk.Label(header,text="CLOUD AGENT • REMOTE CONSOLE • v0.2.0",font=("Segoe UI",9)).pack(side="left",padx=16)
         ttk.Button(header,text="Settings",command=self.settings).pack(side="right")
         body=ttk.Frame(self.root,padding=14); body.pack(fill="both",expand=True)
         side=ttk.Frame(body,width=205); side.pack(side="left",fill="y",padx=(0,12)); side.pack_propagate(False)
@@ -97,9 +97,11 @@ class AtlasRemote:
             data=status.json()
             providers=data.get("providers",{})
             provider_line=", ".join(f"{name}: {'ready' if ready else 'not configured'}" for name,ready in providers.items())
+            models=data.get("models",{})
+            model_line=", ".join(f"{name}: {model}" for name,model in models.items())
             focus=data.get("focus") or {}
             focus_line=("\nActive research: "+str(focus.get("goal",""))) if focus.get("active") else "\nContinuous research: paused / not started"
-            return "Cloud service reachable.\n"+provider_line+focus_line+"\n\nThis checks configuration, not live model health."
+            return "Cloud service reachable.\n"+provider_line+"\n\nConfigured models:\n"+model_line+focus_line+"\n\nThis checks configuration, not live model health."
         self.run("Checking cloud service and provider configuration…",work)
     def memory(self):
         def work():
