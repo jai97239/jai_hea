@@ -116,7 +116,7 @@ async function callWorkersAI(env: Env, messages: Message[]): Promise<ModelReply>
         name: call.function.name,
         arguments: parseObject(call.function.arguments)
       }));
-      return { role: "assistant", content: message.content || JSON.stringify(calls) };
+      return { role: "assistant", content: message.content || JSON.stringify(calls.length === 1 ? calls[0] : calls) };
     }
     return { role: message.role, content: message.content };
   });
