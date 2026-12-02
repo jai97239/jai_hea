@@ -3,5 +3,5 @@ ddgs>=9,<10
 keyring>=25,<27
 pyinstaller>=6,<7
 faster-whisper>=1.1,<2
-av==18.1.0
+av==18.1.1
 qrcode[pil]>=8,<9
