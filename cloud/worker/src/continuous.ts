@@ -2,18 +2,25 @@ import { runAgent, runModel } from "./agent";
 import type { Env } from "./types";
 
 export async function runResearchCycle(env: Env) {
-  const focus = await env.DB.prepare("SELECT * FROM focus_sessions WHERE id=1 AND active=1").first<{goal:string}>();
+  // Atomically claim this scheduled slot. Duplicate Cron deliveries cannot run two
+  // research cycles for the same focus at once.
+  const now = new Date().toISOString();
+  const nextRun = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+  const focus = await env.DB.prepare(
+    "UPDATE focus_sessions SET next_run_at=? WHERE id=1 AND active=1 AND (next_run_at IS NULL OR next_run_at <= ?) RETURNING goal"
+  ).bind(nextRun, now).first<{goal:string}>();
   if (!focus) return;
-  const notes = await env.DB.prepare("SELECT finding FROM research_notes ORDER BY id DESC LIMIT 12").all<{finding:string}>();
+  const notes = await env.DB.prepare("SELECT finding FROM research_notes WHERE focus_goal=? ORDER BY id DESC LIMIT 12")
+    .bind(focus.goal).all<{finding:string}>();
   const previous = (notes.results || []).reverse().map(x => x.finding).join("\n\n").slice(-12000);
   const task = "Research goal: " + focus.goal + "\n\nPrevious work:\n" + (previous || "No previous work.") + "\n\nPerform one useful research cycle. Choose the most valuable unresolved question, research it using available web search, compare evidence, record source URLs, dates and uncertainty, avoid repeating prior work, and state the next best question. Do not perform external side effects. Return New findings, Evidence and URLs, Confidence, Next step.";
   const result = await runAgent(env, task, "continuous-" + Date.now());
   const sourceText = (result.sources || []).map((s:any) => (s.title || "Source") + ": " + (s.url || "")).join("\n");
   const fullFinding = result.answer + "\n\nSources captured:\n" + sourceText;
-  await env.DB.prepare("INSERT INTO research_notes(finding,sources,provider,created_at) VALUES(?,?,?,?)")
-    .bind(fullFinding.slice(0,18000), JSON.stringify(result.sources || []), result.provider, new Date().toISOString()).run();
-  await env.DB.prepare("UPDATE focus_sessions SET updated_at=?, next_run_at=? WHERE id=1")
-    .bind(new Date().toISOString(), new Date(Date.now()+15*60*1000).toISOString()).run();
+  await env.DB.prepare("INSERT INTO research_notes(finding,sources,provider,focus_goal,created_at) VALUES(?,?,?,?,?)")
+    .bind(fullFinding.slice(0,18000), JSON.stringify(result.sources || []), result.provider, focus.goal, new Date().toISOString()).run();
+  await env.DB.prepare("UPDATE focus_sessions SET updated_at=? WHERE id=1 AND active=1")
+    .bind(new Date().toISOString()).run();
   await env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES(?,?,?)")
     .bind("research_cycle", JSON.stringify({provider:result.provider,steps:result.steps}), new Date().toISOString()).run();
 }
