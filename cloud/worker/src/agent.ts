@@ -111,7 +111,7 @@ export function isFreeModelId(model: string): boolean {
 }
 
 export function isSafeMemoryContent(content: string): boolean {
-  if (!content.trim() || content.length > 1000) return false;
+  return !/(password|passcode|api[_ -]?key|access[_ -]?token|secret|one[- ]time password|\botp\b|credit card|bank account|medical|diagnosis|medication|health condition)/i.test(content);
   return !/(password|passcode|api[_ -]?key|access[_ -]?token|secret|one[- ]time password|\\botp\\b|credit card|bank account|medical|diagnosis|medication|health condition)/i.test(content);
 }
 
