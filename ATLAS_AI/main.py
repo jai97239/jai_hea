@@ -513,9 +513,13 @@ class AtlasRemote:
             return
 
         def work():
+            access_email = keyring.get_password(SERVICE, "voice_access_email") or ""
+            if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", access_email.strip()):
+                raise RuntimeError("Set your email under Settings → Phone-link access email first. Cloudflare sends a one-time PIN to that inbox before the phone page opens.")
             companion = VoiceCompanion(
                 self.send_voice_text,
-                lambda message: self.events.put(("voice_status", message))
+                lambda message: self.events.put(("voice_status", message)),
+                allowed_email=access_email
             )
             self.voice_companion = companion
             self.voice_state = "STARTING"
@@ -773,11 +777,17 @@ class AtlasRemote:
         endpoint_entry = tk.Entry(window, textvariable=endpoint, bg=PANEL_2, fg=TEXT, insertbackground=CYAN, relief="flat", font=("Segoe UI", 10))
         endpoint_entry.pack(fill="x", padx=22, ipady=10)
 
-        self._label(window, "PRIVATE ATLAS ACCESS TOKEN", 8, TEXT, "bold").pack(anchor="w", padx=22, pady=(16, 5))
+        self._label(window, "PHONE-LINK ACCESS EMAIL", 8, TEXT, "bold").pack(anchor="w", padx=22, pady=(16, 5))
+        access_email = tk.StringVar(value=keyring.get_password(SERVICE, "voice_access_email") or "")
+        email_entry = tk.Entry(window, textvariable=access_email, bg=PANEL_2, fg=TEXT, insertbackground=CYAN, relief="flat", font=("Segoe UI", 10))
+        email_entry.pack(fill="x", padx=22, ipady=9)
+        self._label(window, "Cloudflare will send a one-time PIN here before anyone can open your phone page.", 8, MUTED).pack(anchor="w", padx=22, pady=(4, 0))
+
+        self._label(window, "PRIVATE ATLAS ACCESS TOKEN", 8, TEXT, "bold").pack(anchor="w", padx=22, pady=(14, 5))
         token = tk.StringVar()
         token_entry = tk.Entry(window, textvariable=token, show="•", bg=PANEL_2, fg=TEXT, insertbackground=CYAN, relief="flat", font=("Segoe UI", 10))
         token_entry.pack(fill="x", padx=22, ipady=10)
-        self._label(window, "The token is stored in Windows Credential Manager and is never written to the project.", 8, MUTED, wraplength=550, justify="left").pack(anchor="w", padx=22, pady=(8, 12))
+        self._label(window, "The email and token are stored in Windows Credential Manager and are never written to the project.", 8, MUTED, wraplength=550, justify="left").pack(anchor="w", padx=22, pady=(8, 12))
 
         def save():
             value = endpoint.get().strip().rstrip("/")
@@ -787,8 +797,13 @@ class AtlasRemote:
             ):
                 messagebox.showerror("ATLAS", "Enter a valid HTTPS Worker URL, for example https://atlas-cloud-core.example.workers.dev")
                 return
+            email_value = access_email.get().strip().lower()
+            if email_value and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email_value):
+                messagebox.showerror("ATLAS", "Enter a valid email address for phone-link access verification.")
+                return
             self.endpoint = value
             keyring.set_password(SERVICE, "endpoint", value)
+            keyring.set_password(SERVICE, "voice_access_email", email_value)
             if token.get().strip():
                 keyring.set_password(SERVICE, "access_token", token.get().strip())
             self.cloud_state = "NOT CHECKED" if value else "NOT CONFIGURED"
