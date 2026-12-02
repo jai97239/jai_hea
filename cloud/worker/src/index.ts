@@ -51,10 +51,28 @@ async function saveMessage(env: Env, id: string, role: string, content: string) 
 }
 import { runResearchCycle, writeNightlyReport } from "./continuous";
 
+async function runScheduledSafely(env: Env, eventType: string, task: () => Promise<void>) {
+  try {
+    await task();
+  } catch (error) {
+    const detail = String(error).slice(0, 4000);
+    console.error("ATLAS scheduled job failed", eventType, detail);
+    try {
+      await env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES(?,?,?)")
+        .bind(eventType + "_failure", detail, new Date().toISOString()).run();
+    } catch (loggingError) {
+      console.error("ATLAS could not persist scheduled failure", String(loggingError));
+    }
+  }
+}
+
 export default {
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    if (controller.cron === "30 16 * * *") ctx.waitUntil(writeNightlyReport(env));
-    else ctx.waitUntil(runResearchCycle(env));
+    if (controller.cron === "30 16 * * *") {
+      ctx.waitUntil(runScheduledSafely(env,"nightly_report",() => writeNightlyReport(env)));
+    } else {
+      ctx.waitUntil(runScheduledSafely(env,"research_cycle",() => runResearchCycle(env)));
+    }
     ctx.waitUntil(env.DB.prepare("DELETE FROM request_limits WHERE bucket < ?").bind(Math.floor(Date.now()/60000)-120).run());
   },
   async fetch(req: Request, env: Env): Promise<Response> {
