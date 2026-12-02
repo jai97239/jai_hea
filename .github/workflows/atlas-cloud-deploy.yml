@@ -51,6 +51,8 @@ jobs:
         run: node scripts/bootstrap-d1.mjs
       - name: Apply all database migrations
         run: npx wrangler d1 migrations apply atlas-memory --remote --yes
+      - name: Create or update the Worker and Workflow
+        run: npx wrangler deploy
       - name: Store Worker secrets
         shell: bash
         run: |
@@ -66,7 +68,7 @@ jobs:
           put_secret OPENROUTER_API_KEY "$OPENROUTER_API_KEY"
           put_secret GROQ_API_KEY "$GROQ_API_KEY"
           put_secret TAVILY_API_KEY "$TAVILY_API_KEY"
-      - name: Deploy ATLAS Worker and Workflow
+      - name: Confirm final Worker deployment
         run: npx wrangler deploy
       - name: Report deployment URL
         shell: bash
