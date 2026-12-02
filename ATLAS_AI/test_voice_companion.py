@@ -13,6 +13,7 @@ from voice_companion import (
     LimitedThreadingHTTPServer,
     LocalWhisper,
     VoiceCompanion,
+    build_tunnel_command,
     origin_matches_host,
     valid_audio_type,
 )
@@ -110,6 +111,15 @@ class VoiceCompanionSecurityTests(unittest.TestCase):
         self.assertIsNotNone(TUNNEL_RE.search("INF Connected: https://quiet-otter.trycloudflare.com"))
         self.assertIsNone(TUNNEL_RE.search("https://example.com"))
         self.assertIsNone(TUNNEL_RE.search("http://quiet-otter.trycloudflare.com"))
+
+    def test_tunnel_command_enforces_email_gate(self):
+        command = build_tunnel_command("cloudflared.exe", 43125, "Owner@Example.com")
+        self.assertEqual(command[-2:], ["--allowed-mail", "owner@example.com"])
+        self.assertIn("http://127.0.0.1:43125", command)
+        with self.assertRaises(ValueError):
+            build_tunnel_command("cloudflared.exe", 0, "owner@example.com")
+        with self.assertRaises(ValueError):
+            build_tunnel_command("cloudflared.exe", 43125, "")
 
     def test_voice_companion_requires_a_valid_access_email(self):
         with self.assertRaises(ValueError):
