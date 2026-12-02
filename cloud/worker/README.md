@@ -17,7 +17,7 @@ Cloud-hosted personal agent API. The Windows executable is a remote console; rea
 - Approval boundary for spending money, publishing, sending, deletion, permission changes and other consequential actions.
 
 ## Development checks
-Run `npm install`, `npx wrangler types`, `npm run typecheck`, and `npm test` before deployment. GitHub Actions runs type checks and deterministic unit/security regression tests on branch and pull-request changes.
+Run `npm install`, `npx wrangler types`, `npm run typecheck`, and `npm test` before deployment. GitHub Actions runs type checks and deterministic unit/security regression tests on branch and pull-request changes. The public repository uses GitHub-hosted standard runners, which GitHub currently lists as free for public repositories.
 
 ## Deploy
 1. Install Node.js 20+ and run `npm install` in this directory.
@@ -28,6 +28,21 @@ Run `npm install`, `npx wrangler types`, `npm run typecheck`, and `npm test` bef
 6. Optional model routing variables: `OPENROUTER_CODING_MODEL`, `OPENROUTER_RESEARCH_MODEL`, and `OPENROUTER_FALLBACK_MODELS` (comma-separated model IDs). The code rejects paid model IDs and accepts only `openrouter/free` or variants ending in `:free`. `ATLAS_ALLOW_WORKERS_AI` remains `false` in the default configuration to avoid accidental metered inference.
 7. Set the exact allowed client origin if using a browser client. The desktop app uses bearer-token auth; CORS is not authentication.
 8. Run `npm run typecheck`, `npm run dev`, then `npm run deploy`.
+
+## One-click deployment
+
+The repository includes `.github/workflows/atlas-cloud-deploy.yml`. Once its GitHub Actions secrets are configured, running **ATLAS Cloud Bootstrap and Deploy** creates or reuses the D1 database, writes the database ID into `wrangler.toml`, applies every migration, stores the Worker secrets, deploys the Worker and Workflow, and prints the `workers.dev` URL.
+
+Configure these repository Actions secrets once:
+- `CLOUDFLARE_API_TOKEN` — an account API token with Workers Admin, D1 Read and D1 Write permissions. Workers Admin is needed to create the Worker; D1 permissions are needed to provision the database and apply migrations.
+- `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account ID.
+- `ATLAS_ACCESS_TOKEN` — a long random token used by the Windows console to authenticate to ATLAS.
+- `OPENROUTER_API_KEY` — create this on the OpenRouter free tier. This is the required default inference provider.
+- `GROQ_API_KEY` and `TAVILY_API_KEY` are optional. Use a Groq Free-tier API key; Tavily is optional because the Worker has a best-effort DuckDuckGo search fallback.
+
+Do not send these values in chat or commit them to the repository. The deployment workflow reads them from GitHub's encrypted Actions secret store. The repository is public, but Actions secrets are not exposed in source files or to forked pull-request workflows.
+
+After the first successful deployment, the workflow runs automatically on changes merged to `master` under `cloud/worker/`. You do not need to manually create the database or paste its ID into the configuration. The Worker URL is printed in the deploy job output; the desktop console uses that URL and `ATLAS_ACCESS_TOKEN` from the settings window.
 
 ## API
 - `GET /health` — public liveness check.
