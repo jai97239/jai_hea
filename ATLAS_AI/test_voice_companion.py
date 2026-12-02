@@ -38,6 +38,7 @@ class VoiceCompanionSecurityTests(unittest.TestCase):
         self.companion = VoiceCompanion(
             lambda message: self.callback_messages.append(message) or {"answer": "Echo: " + message},
             self.status_messages.append,
+            allowed_email="owner@example.com",
         )
         self.companion.pairing_code = "A1B2C3D4E5F60708"
         self.companion.pairing_expires = time.monotonic() + 60
@@ -109,6 +110,11 @@ class VoiceCompanionSecurityTests(unittest.TestCase):
         self.assertIsNotNone(TUNNEL_RE.search("INF Connected: https://quiet-otter.trycloudflare.com"))
         self.assertIsNone(TUNNEL_RE.search("https://example.com"))
         self.assertIsNone(TUNNEL_RE.search("http://quiet-otter.trycloudflare.com"))
+
+    def test_voice_companion_requires_a_valid_access_email(self):
+        with self.assertRaises(ValueError):
+            VoiceCompanion(lambda message: {"answer": message}, allowed_email="not-an-email")
+        VoiceCompanion(lambda message: {"answer": message}, allowed_email="owner@example.com")
 
     def test_pairing_issues_secure_cookie_and_authenticates_phone(self):
         cookie = self.pair_phone()
