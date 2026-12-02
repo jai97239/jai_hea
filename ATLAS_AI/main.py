@@ -5,7 +5,7 @@ import requests, keyring
 from voice_companion import VoiceCompanion
 
 SERVICE = "ATLAS_CLOUD"
-DEFAULT_URL = "https://YOUR-WORKER.workers.dev"
+DEFAULT_URL = ""
 
 class AtlasRemote:
     def __init__(self, root):
@@ -68,8 +68,15 @@ class AtlasRemote:
         token=keyring.get_password(SERVICE,"access_token")
         if not token: raise RuntimeError("Set your ATLAS access token in Settings.")
         return {"Authorization":"Bearer "+token,"Content-Type":"application/json"}
+    def worker_url(self):
+        endpoint=(self.endpoint or "").strip().rstrip("/")
+        if (not endpoint or "YOUR-WORKER" in endpoint.upper()
+                or not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::443)?",endpoint)
+                or ".." in endpoint):
+            raise RuntimeError("ATLAS Cloud is not connected yet. Add your deployed Cloud Worker URL in Settings. Phone pairing and local transcription can still run without it, but sending speech to the AI needs the cloud service.")
+        return endpoint
     def request(self,path,method="GET",payload=None):
-        url=self.endpoint.rstrip("/")+"/"+path.lstrip("/")
+        url=self.worker_url()+"/"+path.lstrip("/")
         return requests.request(method,url,headers=self.credentials(),json=payload,timeout=600)
     def run(self,label,fn):
         if self.busy:return
@@ -149,7 +156,8 @@ class AtlasRemote:
         self.root.destroy()
     def health(self):
         def work():
-            r=requests.get(self.endpoint.rstrip("/")+"/health",timeout=15); r.raise_for_status()
+            endpoint=self.worker_url()
+            r=requests.get(endpoint+"/health",timeout=15); r.raise_for_status()
             status=self.request("/api/status"); status.raise_for_status()
             data=status.json()
             providers=data.get("providers",{})
@@ -202,13 +210,13 @@ class AtlasRemote:
         self.run("Loading nightly research reports…",work)
     def settings(self):
         w=tk.Toplevel(self.root); w.title("ATLAS Cloud Settings"); w.geometry("570x300"); w.transient(self.root)
-        ttk.Label(w,text="Deployed Cloudflare Worker URL").pack(anchor="w",padx=16,pady=(18,4))
+        ttk.Label(w,text="Cloud Worker URL (required for AI replies)").pack(anchor="w",padx=16,pady=(18,4))
         endpoint=tk.StringVar(value=self.endpoint)
         ttk.Entry(w,textvariable=endpoint).pack(fill="x",padx=16)
         ttk.Label(w,text="Private access token (stored in Windows Credential Manager)").pack(anchor="w",padx=16,pady=(14,4))
         token=tk.StringVar()
         ttk.Entry(w,textvariable=token,show="•").pack(fill="x",padx=16)
-        ttk.Label(w,text="Never share this token in chat or commit it to GitHub.",wraplength=520).pack(anchor="w",padx=16,pady=8)
+        ttk.Label(w,text="Voice pairing and local transcription can run without cloud setup. To get AI replies, deploy the Worker and enter its URL plus the same private access token here. Never share the token in chat or commit it to GitHub.",wraplength=520).pack(anchor="w",padx=16,pady=8)
         def save():
             self.endpoint=endpoint.get().strip().rstrip("/")
             keyring.set_password(SERVICE,"endpoint",self.endpoint)
