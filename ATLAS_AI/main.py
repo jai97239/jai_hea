@@ -37,6 +37,17 @@ AMBER = "#FFCB70"
 RED = "#FF6B78"
 
 
+def validate_worker_url(value: str) -> str:
+    endpoint = (value or '').strip().rstrip('/')
+    if (
+        not endpoint
+        or 'YOUR-WORKER' in endpoint.upper()
+        or not re.fullmatch(r'https://[A-Za-z0-9.-]+(?::443)?', endpoint)
+        or '..' in endpoint
+    ):
+        raise ValueError('Enter a valid HTTPS ATLAS Worker URL.')
+    return endpoint
+
 class AtlasRemote:
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -430,18 +441,13 @@ class AtlasRemote:
         return {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
 
     def worker_url(self):
-        endpoint = (self.endpoint or "").strip().rstrip("/")
-        if (
-            not endpoint
-            or "YOUR-WORKER" in endpoint.upper()
-            or not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::443)?", endpoint)
-            or ".." in endpoint
-        ):
+        try:
+            return validate_worker_url(self.endpoint)
+        except ValueError as exc:
             raise RuntimeError(
                 "ATLAS Cloud is not connected yet. Add your deployed Cloud Worker URL in Settings. "
                 "Phone pairing and local transcription can still run without it, but AI replies need the cloud service."
-            )
-        return endpoint
+            ) from exc
 
     def request(self, path, method="GET", payload=None):
         url = self.worker_url() + "/" + path.lstrip("/")
