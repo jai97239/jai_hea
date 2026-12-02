@@ -131,6 +131,8 @@ class AtlasRemote:
             buffer=io.BytesIO(); qr.save(buffer,format="PNG")
             self.phone_qr_image=tk.PhotoImage(data=base64.b64encode(buffer.getvalue()).decode("ascii"))
             ttk.Label(w,image=self.phone_qr_image).pack(pady=6)
+        except Exception:
+            ttk.Label(w,text="QR preview is unavailable here; use the copyable link below.").pack(pady=6)
         link=tk.StringVar(value=url)
         entry=ttk.Entry(w,textvariable=link,font=("Segoe UI",10)); entry.pack(fill="x",padx=18,pady=10)
         ttk.Label(w,text="ONE-TIME PAIRING CODE",font=("Segoe UI",9,"bold")).pack(anchor="w",padx=18,pady=(8,2))
