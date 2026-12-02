@@ -323,7 +323,7 @@ class AtlasRemote:
         note = tk.Frame(p, bg="#102334", highlightthickness=1, highlightbackground=BORDER)
         note.pack(fill="x", pady=(16, 0))
         self._label(note, "PRIVACY NOTE", 7, CYAN, "bold").pack(anchor="w", padx=11, pady=(10, 4))
-        self._label(note, "Phone audio is relayed over HTTPS to this PC for local transcription. The temporary tunnel URL is public-routable while active.", 8, MUTED, wraplength=220, justify="left").pack(anchor="w", padx=11, pady=(0, 10))
+        self._label(note, "Email one-time PIN plus a second pairing code protect the temporary HTTPS phone link. Stop the session to revoke access.", 8, MUTED, wraplength=220, justify="left").pack(anchor="w", padx=11, pady=(0, 10))
 
     def _draw_core(self):
         if not hasattr(self, "core_canvas"):
@@ -596,9 +596,9 @@ class AtlasRemote:
         self._label(window, code, 22, TEXT, "bold").pack(anchor="w", padx=24)
         self._label(
             window,
-            "The code expires in 10 minutes and pairs one phone only. "
-            "The HTTPS link is publicly reachable while active; do not share the link or code. "
-            "Stop the session to close access.",
+            "Cloudflare first sends a one-time PIN to your allowed email address. "
+            "After email verification, enter this code to pair one phone. "
+            "The code expires in 10 minutes. Stop the session to revoke access.",
             8, MUTED, wraplength=510, justify="left"
         ).pack(anchor="w", padx=24, pady=(10, 14))
 
@@ -765,7 +765,7 @@ class AtlasRemote:
     def settings(self):
         window = tk.Toplevel(self.root)
         window.title("ATLAS | Connection settings")
-        window.geometry("610x430")
+        window.geometry("610x500")
         window.configure(bg=BG)
         window.transient(self.root)
         window.grab_set()
