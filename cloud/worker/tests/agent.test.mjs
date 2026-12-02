@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   decodeHtml,
+  buildMemorySearchQuery,
   isFreeModelId,
   isSafeMemoryContent,
   enabledModelProviders,
@@ -10,6 +11,15 @@ import {
   publicHttpsUrl,
   taskKind
 } from "../src/agent.ts";
+
+test("memory full-text query is tokenized, bounded and safely quoted", () => {
+  assert.equal(
+    buildMemorySearchQuery("ATLAS cloud project project"),
+    '"atlas" OR "cloud" OR "project"'
+  );
+  assert.equal(buildMemorySearchQuery("a an the"), "");
+  assert.ok(buildMemorySearchQuery("ATLAS cloud project research architecture").split(" OR ").length <= 8);
+});
 
 test("task router separates coding, research, and general work", () => {
   assert.equal(taskKind("Build and debug a TypeScript website"), "coding");
