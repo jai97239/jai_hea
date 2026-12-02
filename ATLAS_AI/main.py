@@ -20,7 +20,7 @@ from voice_companion import VoiceCompanion
 
 SERVICE = "ATLAS_CLOUD"
 DEFAULT_URL = ""
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.5.0"
 
 BG = "#06111B"
 PANEL = "#0A1B29"
