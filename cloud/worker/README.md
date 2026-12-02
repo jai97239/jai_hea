@@ -35,7 +35,7 @@ The repository includes `.github/workflows/atlas-cloud-deploy.yml`. Once its Git
 
 Configure these four repository Actions secrets once, before merging this PR to `master`:
 
-- `CLOUDFLARE_API_TOKEN` — an account API token with Workers Admin plus D1 Read and D1 Write. Workers Admin is required to create the Worker; D1 permissions let the workflow find/create the database and apply migrations.
+- `CLOUDFLARE_API_TOKEN` — an account API token with Workers Admin plus D1 Read and D1 Edit. Workers Admin is required to create the Worker; D1 Read/Edit let the workflow find/create the database and apply migrations.
 - `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account ID.
 - `ATLAS_ACCESS_TOKEN` — a private random token shared between the Worker and the Windows console. Generate one locally in PowerShell:
   ```powershell
