@@ -33,16 +33,23 @@ Run `npm install`, `npx wrangler types`, `npm run typecheck`, and `npm test` bef
 
 The repository includes `.github/workflows/atlas-cloud-deploy.yml`. Once its GitHub Actions secrets are configured, running **ATLAS Cloud Bootstrap and Deploy** creates or reuses the D1 database, writes the database ID into `wrangler.toml`, applies every migration, stores the Worker secrets, deploys the Worker and Workflow, and prints the `workers.dev` URL.
 
-Configure these repository Actions secrets once:
-- `CLOUDFLARE_API_TOKEN` — an account API token with Workers Admin, D1 Read and D1 Write permissions. Workers Admin is needed to create the Worker; D1 permissions are needed to provision the database and apply migrations.
+Configure these four repository Actions secrets once, before merging this PR to `master`:
+
+- `CLOUDFLARE_API_TOKEN` — an account API token with Workers Admin plus D1 Read and D1 Write. Workers Admin is required to create the Worker; D1 permissions let the workflow find/create the database and apply migrations.
 - `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account ID.
-- `ATLAS_ACCESS_TOKEN` — a long random token used by the Windows console to authenticate to ATLAS.
-- `OPENROUTER_API_KEY` — create this on the OpenRouter free tier. This is the required default inference provider.
-- `GROQ_API_KEY` and `TAVILY_API_KEY` are optional. Use a Groq Free-tier API key; Tavily is optional because the Worker has a best-effort DuckDuckGo search fallback.
+- `ATLAS_ACCESS_TOKEN` — a private random token shared between the Worker and the Windows console. Generate one locally in PowerShell:
+  ```powershell
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  $bytes = New-Object byte[] 48
+  $rng.GetBytes($bytes)
+  [Convert]::ToBase64String($bytes)
+  ```
+  Save the output as the `ATLAS_ACCESS_TOKEN` repository secret. Enter the same value in ATLAS Settings after deployment.
+- `OPENROUTER_API_KEY` — create an API key on the OpenRouter free tier. The default model route is `openrouter/free`; ATLAS rejects paid model IDs.
 
-Do not send these values in chat or commit them to the repository. The deployment workflow reads them from GitHub's encrypted Actions secret store. The repository is public, but Actions secrets are not exposed in source files or to forked pull-request workflows.
+Do not send these values in chat or commit them to the repository. Add them at **GitHub repository → Settings → Secrets and variables → Actions → New repository secret**. GitHub encrypts repository Actions secrets; they are not written into the public source tree. No Groq, Tavily or Workers AI keys are needed for the zero-spend default.
 
-After the first successful deployment, the workflow runs automatically on changes merged to `master` under `cloud/worker/`. You do not need to manually create the database or paste its ID into the configuration. The Worker URL is printed in the deploy job output; the desktop console uses that URL and `ATLAS_ACCESS_TOKEN` from the settings window.
+After these one-time secrets are saved, merging this PR into `master` triggers the deployment workflow automatically. It provisions the D1 database, applies all migrations, stores Worker secrets and deploys the Worker. You do not need to manually create the database, install Wrangler or copy a database ID. The Worker URL appears in the deploy job output; enter that URL and the same `ATLAS_ACCESS_TOKEN` in the Windows console settings.
 
 ## API
 - `GET /health` — public liveness check.
