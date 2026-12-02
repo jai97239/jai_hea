@@ -169,7 +169,7 @@ async function callGroq(env: Env, messages: Message[]): Promise<ModelReply> {
     body: JSON.stringify({
       model,
       messages,
-      tools: [{ type: "function", function: { name: searchTool.name, description: searchTool.description, parameters: searchTool.parameters } }],
+      tools: toolDefinitions.map(tool => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })),
       tool_choice: "auto",
       parallel_tool_calls: false,
       temperature: 0.2,
