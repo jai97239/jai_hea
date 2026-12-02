@@ -1,6 +1,7 @@
 import http.client
 import json
 import threading
+from importlib.metadata import version
 import time
 import unittest
 
@@ -86,6 +87,9 @@ class VoiceCompanionSecurityTests(unittest.TestCase):
         self.assertIn("SameSite=Strict", set_cookie)
         self.cookie = set_cookie.split(";", 1)[0]
         return self.cookie
+
+    def test_pyav_is_pinned_to_the_faster_whisper_compatible_release(self):
+        self.assertEqual(version('av'), '18.1.0')
 
     def test_official_windows_tunnel_checksum_is_pinned(self):
         self.assertEqual(CLOUDFLARED_VERSION, "2026.11.2")
