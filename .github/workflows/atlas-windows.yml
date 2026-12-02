@@ -26,11 +26,14 @@ jobs:
           pip install -r ATLAS_AI/requirements.txt
       - name: Syntax check
         run: |
-          python -m py_compile ATLAS_AI/main.py ATLAS_AI/voice_companion.py
+          python -m py_compile ATLAS_AI/main.py ATLAS_AI/voice_companion.py ATLAS_AI/smoke_tunnel.py
           python -m unittest discover -s ATLAS_AI -p 'test_*.py'
       - name: Download and execute the pinned Cloudflare Tunnel binary
         run: |
           python -c "from voice_companion import ensure_cloudflared; import subprocess; p=ensure_cloudflared(); r=subprocess.run([str(p), '--version'], capture_output=True, text=True, timeout=20); print(r.stdout or r.stderr); assert r.returncode == 0"
+      - name: Establish and stop a real email-gated Cloudflare Quick Tunnel
+        run: python ATLAS_AI/smoke_tunnel.py
+        timeout-minutes: 2
       - name: Build executable
         run: pyinstaller --noconfirm --clean --onefile --windowed --name ATLAS --collect-all faster_whisper --collect-all ctranslate2 --collect-all av --collect-all huggingface_hub --collect-all tokenizers --collect-all qrcode --collect-all PIL ATLAS_AI/main.py
       - uses: actions/upload-artifact@v4
