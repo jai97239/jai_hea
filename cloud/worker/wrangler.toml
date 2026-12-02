@@ -16,6 +16,11 @@ migrations_dir = "migrations"
 ALLOWED_ORIGIN = "https://REPLACE-WITH-ATLAS-CLIENT-DOMAIN"
 OPENROUTER_MODEL = "openai/gpt-oss-120b:free"
 GROQ_MODEL = "llama-3.3-70b-versatile"
+WORKERS_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+# Optional: task-specific OpenRouter model IDs and ordered model fallbacks.
+# OPENROUTER_CODING_MODEL = "provider/model-id"
+# OPENROUTER_RESEARCH_MODEL = "provider/model-id"
+# OPENROUTER_FALLBACK_MODELS = "provider/model-id,provider/model-id"
 
 # Add secrets with: npx wrangler secret put ATLAS_ACCESS_TOKEN
 # npx wrangler secret put OPENROUTER_API_KEY
