@@ -10,7 +10,7 @@ ATLAS is being rebuilt as a cloud-first personal agent. The Windows executable i
 ## Current implementation status
 - [x] Cloud-first architecture branch created without changing `master`.
 - [x] Authenticated Worker API and D1 schema for chat history, memories and tasks.
-- [x] Task-aware free-only model adapter using OpenRouter's free router and optional Groq Free-tier fallback; paid OpenRouter model IDs are blocked.
+- [x] Task-aware free-only model adapter using OpenRouter's free router; Groq, Tavily and Workers AI are off by default and require explicit opt-in. Paid OpenRouter model IDs are blocked.
 - [x] Optional Tavily web-search tool loop.
 - [x] Windows console changed to call the remote API and store its access token in Windows Credential Manager.
 - [x] Continuous research focus with five scheduled cloud cycles per day, persistent research log, pause control and nightly report at 22:00 India time.
@@ -21,7 +21,7 @@ ATLAS is being rebuilt as a cloud-first personal agent. The Windows executable i
 - [ ] Deploy Worker and verify live health/chat/memory endpoints.
 - [ ] Connect and test the EXE against the deployed URL.
 - [x] Add Cloudflare Workflows for persistent background execution.
-- [x] Enforce free-only OpenRouter model routes and disable metered Workers AI by default.
+- [x] Enforce free-only OpenRouter model routes and disable all optional potentially metered providers by default.
 - [x] Add unit and security regression tests to GitHub Actions.
 - [ ] Add OAuth integrations and isolated code-execution sandbox.
 
