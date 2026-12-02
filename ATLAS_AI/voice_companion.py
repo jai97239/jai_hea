@@ -399,7 +399,7 @@ class VoiceCompanion:
                 if self.path == "/api/session":
                     authorized = companion._authenticated(self)
                     with companion._lock:
-                        paired = bool(companion.session_token and time.monotonic() < companion.session_expires)
+                        paired = bool(companion.session_token)
                     self._json({"paired": paired, "authorized": authorized})
                     return
                 self._json({"error": "Not found"}, 404)
