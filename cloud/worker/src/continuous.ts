@@ -3,10 +3,10 @@ import type { Env } from "./types";
 
 export async function runResearchCycle(env: Env) {
   // Atomically claim this scheduled slot. Duplicate Cron deliveries cannot run two
-  // research cycles for the same focus at once. A four-hour cadence preserves
+  // research cycles for the same focus at once. A six-hour cadence preserves
   // most free-model request capacity for interactive sessions.
   const now = new Date().toISOString();
-  const nextRun = new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString();
+  const nextRun = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
   const focus = await env.DB.prepare(
     "UPDATE focus_sessions SET next_run_at=? WHERE id=1 AND active=1 AND (next_run_at IS NULL OR next_run_at <= ?) RETURNING goal"
   ).bind(nextRun, now).first<{goal:string}>();
