@@ -116,35 +116,36 @@ def _app_data_dir() -> Path:
     return path
 
 
+CLOUDFLARED_VERSION = "2026.11.2"
+CLOUDFLARED_SHA256 = "2493dbc168923bb3e59e5e7716f71deced92992eea9acd6e9d74f84ac7751343"
+
+
 def ensure_cloudflared(status_callback=None) -> Path:
-    """Download the official Windows x64 cloudflared release and verify its checksum when published."""
+    """Install a pinned official Cloudflare Windows x64 release with a checked SHA-256."""
     binary_dir = _app_data_dir() / "bin"
     binary_dir.mkdir(parents=True, exist_ok=True)
     target = binary_dir / "cloudflared.exe"
-    if target.exists() and target.stat().st_size > 5_000_000:
-        return target
 
     def status(message):
         if status_callback:
             status_callback(message)
 
-    status("Downloading the official Cloudflare Tunnel client…")
-    request = urllib.request.Request(
-        "https://api.github.com/repos/cloudflare/cloudflared/releases/latest",
-        headers={"User-Agent": "ATLAS-Private-Voice/1.0", "Accept": "application/vnd.github+json"},
+    if target.exists() and target.stat().st_size > 5_000_000:
+        digest = hashlib.sha256(target.read_bytes()).hexdigest()
+        if secrets.compare_digest(digest.lower(), CLOUDFLARED_SHA256):
+            return target
+
+    status("Downloading the verified Cloudflare Tunnel client…")
+    url = (
+        "https://github.com/cloudflare/cloudflared/releases/download/"
+        + CLOUDFLARED_VERSION + "/cloudflared-windows-amd64.exe"
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        release = json.loads(response.read(2_000_000).decode("utf-8"))
-    asset = next((a for a in release.get("assets", []) if a.get("name") == "cloudflared-windows-amd64.exe"), None)
-    if not asset or not asset.get("browser_download_url", "").startswith("https://github.com/cloudflare/cloudflared/"):
-        raise RuntimeError("Could not find the official Cloudflare Windows x64 client.")
-    status("Verifying and installing the secure-link component…")
-    req = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "ATLAS-Private-Voice/1.0"})
+    request = urllib.request.Request(url, headers={"User-Agent": "ATLAS-Private-Voice/1.0"})
     digest = hashlib.sha256()
     total = 0
     temporary = target.with_suffix(".download")
     try:
-        with urllib.request.urlopen(req, timeout=60) as response, temporary.open("wb") as output:
+        with urllib.request.urlopen(request, timeout=60) as response, temporary.open("wb") as output:
             while True:
                 chunk = response.read(1024 * 1024)
                 if not chunk:
@@ -156,9 +157,8 @@ def ensure_cloudflared(status_callback=None) -> Path:
                 output.write(chunk)
         if total < 5_000_000:
             raise RuntimeError("Cloudflare client download was incomplete.")
-        expected = str(asset.get("digest") or "")
-        if expected.startswith("sha256:") and digest.hexdigest().lower() != expected.split(":", 1)[1].lower():
-            raise RuntimeError("Cloudflare client checksum verification failed.")
+        if not secrets.compare_digest(digest.hexdigest().lower(), CLOUDFLARED_SHA256):
+            raise RuntimeError("Cloudflare client checksum verification failed. The download was discarded.")
         with temporary.open("rb") as binary:
             if binary.read(2) != b"MZ":
                 raise RuntimeError("Downloaded Cloudflare client is not a Windows executable.")
@@ -169,7 +169,6 @@ def ensure_cloudflared(status_callback=None) -> Path:
         except OSError:
             pass
     return target
-
 
 class LocalWhisper:
     """Offline multilingual speech recognition; phone audio stays on this PC for transcription."""
