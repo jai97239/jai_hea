@@ -115,6 +115,18 @@ export function isSafeMemoryContent(content: string): boolean {
   return !/(password|passcode|api[_ -]?key|access[_ -]?token|secret|one[- ]time password|\botp\b|credit card|bank account|medical|diagnosis|medication|health condition)/i.test(content);
 }
 
+export function enabledModelProviders(env: Pick<Env, "OPENROUTER_API_KEY" | "GROQ_API_KEY" | "AI" | "ATLAS_ALLOW_GROQ_FREE" | "ATLAS_ALLOW_WORKERS_AI">): string[] {
+  const providers: string[] = [];
+  if (env.OPENROUTER_API_KEY) providers.push("OpenRouter Free");
+  if (env.ATLAS_ALLOW_GROQ_FREE === "true" && env.GROQ_API_KEY) providers.push("Groq (opt-in)");
+  if (env.ATLAS_ALLOW_WORKERS_AI === "true" && env.AI) providers.push("Cloudflare Workers AI (opt-in)");
+  return providers;
+}
+
+export function isTavilyEnabled(env: Pick<Env, "TAVILY_API_KEY" | "ATLAS_ALLOW_TAVILY_FREE">): boolean {
+  return env.ATLAS_ALLOW_TAVILY_FREE === "true" && !!env.TAVILY_API_KEY;
+}
+
 async function callWorkersAI(env: Env, messages: Message[]): Promise<ModelReply> {
   if (!env.AI) throw new Error("Workers AI is not configured");
   const model = env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it";
@@ -213,11 +225,10 @@ async function callGroq(env: Env, messages: Message[]): Promise<ModelReply> {
 
 async function callModel(env: Env, messages: Message[], task: "coding" | "research" | "general"): Promise<ModelReply> {
   const providers: Array<() => Promise<ModelReply>> = [];
-  if (env.OPENROUTER_API_KEY) providers.push(() => callOpenRouter(env, messages, task));
-  // Workers AI has a daily free allocation but can be metered on paid accounts.
-  // Keep it disabled unless the owner explicitly opts in after checking their plan.
-  if (env.ATLAS_ALLOW_GROQ_FREE === "true" && env.GROQ_API_KEY) providers.push(() => callGroq(env, messages));
-  if (env.ATLAS_ALLOW_WORKERS_AI === "true" && env.AI) providers.push(() => callWorkersAI(env, messages));
+  const enabled = enabledModelProviders(env);
+  if (enabled.includes("OpenRouter Free")) providers.push(() => callOpenRouter(env, messages, task));
+  if (enabled.includes("Groq (opt-in)")) providers.push(() => callGroq(env, messages));
+  if (enabled.includes("Cloudflare Workers AI (opt-in)")) providers.push(() => callWorkersAI(env, messages));
   if (!providers.length) throw new Error("No model provider configured. Connect Workers AI, OpenRouter or Groq.");
   const failures: string[] = [];
   for (const provider of providers) {
@@ -243,7 +254,7 @@ export function decodeHtml(value: string): string {
 async function searchWeb(env: Env, query: string): Promise<{ results: Source[]; provider: string; note?: string }> {
   const cleanQuery = query.trim().slice(0, 500);
   if (!cleanQuery) throw new Error("Search query cannot be empty");
-  if (env.TAVILY_API_KEY && env.ATLAS_ALLOW_TAVILY_FREE === "true") {
+  if (isTavilyEnabled(env)) {
     try {
       const response = await fetch("https://api.tavily.com/search", {
         method: "POST",
