@@ -21,4 +21,11 @@ GROQ_MODEL = "llama-3.3-70b-versatile"
 # npx wrangler secret put OPENROUTER_API_KEY
 # npx wrangler secret put GROQ_API_KEY
 # npx wrangler secret put TAVILY_API_KEY
-\n[[workflows]]\nname = "atlas-task-workflow"\nbinding = "ATLAS_TASKS"\nclass_name = "AtlasTaskWorkflow"\n
+
+[[workflows]]
+name = "atlas-task-workflow"
+binding = "ATLAS_TASKS"
+class_name = "AtlasTaskWorkflow"
+
+[triggers]
+crons = ["*/15 * * * *", "30 16 * * *"]
