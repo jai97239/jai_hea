@@ -20,7 +20,7 @@ MODES={
  "Reflective":"Review evidence, previous outcomes and lessons without inventing facts.",
  "Cautious":"Check risks, source quality, privacy and reversibility before recommending action."
 }
-MODEL="gemini-2.5-flash"
+MODEL=os.getenv("ATLAS_GEMINI_MODEL","gemini-3.8-flash")
 
 def db():
  c=sqlite3.connect(DB); c.execute("CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY,kind TEXT,content TEXT,source TEXT,created TEXT)")
