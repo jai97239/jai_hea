@@ -2,8 +2,11 @@ import { readFile, writeFile } from "node:fs/promises";
 
 const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
 const apiToken = process.env.CLOUDFLARE_API_TOKEN;
-if (!accountId || !apiToken) {
-  throw new Error("CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN must be set in the deployment environment.");
+if (!accountId || !/^[0-9a-f]{32}$/i.test(accountId)) {
+  throw new Error("CLOUDFLARE_ACCOUNT_ID must be a 32-character Cloudflare account ID.");
+}
+if (!apiToken) {
+  throw new Error("CLOUDFLARE_API_TOKEN must be set in the deployment environment.");
 }
 
 const apiBase = `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database`;
@@ -22,9 +25,13 @@ async function cloudflareRequest(url, options = {}) {
   return payload;
 }
 
-const listing = await cloudflareRequest(`${apiBase}?page=1&per_page=100`);
-const databases = Array.isArray(listing.result) ? listing.result : [];
-let database = databases.find(item => item.name === "atlas-memory");
+let database;
+for (let page = 1; page <= 20 && !database; page++) {
+  const listing = await cloudflareRequest(`${apiBase}?page=${page}&per_page=100`);
+  const databases = Array.isArray(listing.result) ? listing.result : [];
+  database = databases.find(item => item.name === "atlas-memory");
+  if (databases.length < 100) break;
+}
 
 if (!database) {
   const created = await cloudflareRequest(apiBase, {
