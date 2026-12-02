@@ -13,14 +13,16 @@ database_id = "REPLACE_WITH_D1_DATABASE_ID"
 migrations_dir = "migrations"
 
 [vars]
-ALLOWED_ORIGIN = "https://REPLACE-WITH-ATLAS-CLIENT-DOMAIN"
+ALLOWED_ORIGIN = ""
 OPENROUTER_MODEL = "openrouter/free"
-GROQ_MODEL = "llama-3.3-70b-versatile"
+GROQ_MODEL = "openai/gpt-oss-20b"
 WORKERS_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+ATLAS_ALLOW_WORKERS_AI = "false"
 # Optional: task-specific OpenRouter model IDs and ordered model fallbacks.
-# OPENROUTER_CODING_MODEL = "provider/model-id"
-# OPENROUTER_RESEARCH_MODEL = "provider/model-id"
-# OPENROUTER_FALLBACK_MODELS = "provider/model-id,provider/model-id"
+# IMPORTANT: ATLAS accepts only openrouter/free or model IDs ending in :free.
+# OPENROUTER_CODING_MODEL = "provider/model-id:free"
+# OPENROUTER_RESEARCH_MODEL = "provider/model-id:free"
+# OPENROUTER_FALLBACK_MODELS = "provider/model-id:free,provider/model-id:free"
 
 # Add secrets with: npx wrangler secret put ATLAS_ACCESS_TOKEN
 # npx wrangler secret put OPENROUTER_API_KEY
@@ -33,4 +35,4 @@ binding = "ATLAS_TASKS"
 class_name = "AtlasTaskWorkflow"
 
 [triggers]
-crons = ["*/15 * * * *", "30 16 * * *"]
+crons = ["0 0,4,8,12,20 * * *", "30 16 * * *"]
