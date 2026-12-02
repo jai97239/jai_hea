@@ -233,6 +233,33 @@ class LocalWhisper:
                     pass
 
 
+class LimitedThreadingHTTPServer(ThreadingHTTPServer):
+    """Bound concurrent public-tunnel requests before they reach the local handler."""
+
+    daemon_threads = True
+    request_queue_size = 16
+
+    def __init__(self, server_address, request_handler):
+        self._request_slots = threading.BoundedSemaphore(8)
+        super().__init__(server_address, request_handler)
+
+    def process_request(self, request, client_address):
+        if not self._request_slots.acquire(blocking=False):
+            request.close()
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._request_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._request_slots.release()
+
+
 class VoiceCompanion:
     """A one-phone, one-session HTTPS voice companion for the Windows desktop app."""
 
@@ -258,7 +285,7 @@ class VoiceCompanion:
             self.status_callback(message)
 
     def start(self):
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler_type())
+        self.server = LimitedThreadingHTTPServer(("127.0.0.1", 0), self._handler_type())
         self.server.daemon_threads = True
         self.server_thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.server_thread.start()
