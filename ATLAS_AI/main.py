@@ -1,5 +1,5 @@
 from __future__ import annotations
-import os, threading, queue, tkinter as tk
+import os, re, threading, queue, tkinter as tk
 from tkinter import ttk, scrolledtext, messagebox
 import requests, keyring
 
@@ -47,6 +47,9 @@ class AtlasRemote:
         self.task_goal=tk.StringVar()
         ttk.Entry(side,textvariable=self.task_goal).pack(fill="x",pady=6)
         ttk.Button(side,text="Create background task",command=self.create_task).pack(fill="x")
+        self.task_id=tk.StringVar()
+        ttk.Entry(side,textvariable=self.task_id).pack(fill="x",pady=6)
+        ttk.Button(side,text="Check task status",command=self.check_task).pack(fill="x")
         ttk.Label(side,text="Your PC is only the console. The cloud service stores conversations and memory.",wraplength=190).pack(side="bottom",anchor="w")
         self.out=scrolledtext.ScrolledText(body,bg="#0b111a",fg="#e7edf5",insertbackground="white",wrap="word",font=("Segoe UI",10),relief="flat",padx=14,pady=12)
         self.out.pack(side="left",fill="both",expand=True)
@@ -63,7 +66,7 @@ class AtlasRemote:
         return {"Authorization":"Bearer "+token,"Content-Type":"application/json"}
     def request(self,path,method="GET",payload=None):
         url=self.endpoint.rstrip("/")+"/"+path.lstrip("/")
-        return requests.request(method,url,headers=self.credentials(),json=payload,timeout=120)
+        return requests.request(method,url,headers=self.credentials(),json=payload,timeout=600)
     def run(self,label,fn):
         if self.busy:return
         self.busy=True; self.write("ATLAS • STATUS",label)
@@ -108,8 +111,18 @@ class AtlasRemote:
         if not goal:return
         def work():
             r=self.request("/api/tasks","POST",{"goal":goal}); r.raise_for_status()
-            return "Task record: "+str(r.json())
-        self.run("Creating cloud task record…",work)
+            return {"task_created":True,**r.json()}
+        self.run("Creating durable cloud task…",work)
+    def check_task(self):
+        task_id=self.task_id.get().strip()
+        if not task_id:return
+        if not re.fullmatch(r"[a-fA-F0-9-]{36}",task_id):
+            self.write("ATLAS • ERROR","Enter a valid task ID returned by ATLAS.")
+            return
+        def work():
+            r=self.request("/api/tasks/"+task_id); r.raise_for_status()
+            return "Task status: "+str(r.json())
+        self.run("Checking background task…",work)
     def start_focus(self):
         goal=self.focus_goal.get().strip()
         if not goal:return
@@ -147,7 +160,11 @@ class AtlasRemote:
         try:
             while True:
                 kind,value=self.events.get_nowait(); self.busy=False
-                self.write("ATLAS" if kind=="ok" else "ATLAS • ERROR",value)
+                if kind=="ok" and isinstance(value,dict) and value.get("task_created"):
+                    self.task_id.set(value.get("task_id",""))
+                    self.write("ATLAS","Durable task queued. Its ID is now in the task-status field.\n"+str(value))
+                else:
+                    self.write("ATLAS" if kind=="ok" else "ATLAS • ERROR",value)
         except queue.Empty:pass
         self.root.after(150,self.poll)
 
