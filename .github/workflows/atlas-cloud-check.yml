@@ -27,3 +27,4 @@ jobs:
       - run: npm install
       - run: npx wrangler types
       - run: npm run typecheck
+      - run: npm test
