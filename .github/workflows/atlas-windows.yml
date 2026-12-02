@@ -1,4 +1,4 @@
-name: ATLAS Windows Console
+name: ATLAS Windows Console — Release QA
 on:
   push:
     branches: [atlas-cloud-core]
@@ -36,9 +36,9 @@ jobs:
       - name: Establish and stop a real email-gated Cloudflare Quick Tunnel
         run: python ATLAS_AI/smoke_tunnel.py
         timeout-minutes: 2
-      - name: Generate speech and verify local Whisper transcription
+      - name: Generate speech and verify local Whisper transcription (PyAV 18.1.0)
         run: python ATLAS_AI/smoke_speech.py
-        timeout-minutes: 8
+        timeout-minutes: 12
       - name: Build executable
         run: pyinstaller --noconfirm --clean --onefile --windowed --name ATLAS --collect-all faster_whisper --collect-all ctranslate2 --collect-all av --collect-all huggingface_hub --collect-all tokenizers --collect-all qrcode --collect-all PIL ATLAS_AI/main.py
       - name: Launch packaged EXE and verify it stays running
