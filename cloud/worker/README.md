@@ -5,7 +5,9 @@ Cloud-hosted personal agent API. The Windows executable is a remote console; rea
 ## Included
 - Authenticated Cloudflare Worker API.
 - D1 persistence for conversations, long-term memories, research notes, tasks and nightly reports.
-- Task-aware model routing across Workers AI, OpenRouter and Groq, with best-effort provider fallback.
+- Structured function calling for web search, with a bounded tool loop, search deduplication, and source capture.
+- Task-aware provider routing across OpenRouter, Workers AI and Groq. Coding tasks prefer OpenRouter/Groq; general and research tasks prefer OpenRouter/Workers AI, with automatic provider failover.
+- OpenRouter ordered model fallback through `OPENROUTER_FALLBACK_MODELS`; task-specific model overrides are supported.
 - Optional Tavily web research, source capture and bounded research/tool loop.
 - Continuous research focus: once started, a Cloudflare Cron Trigger runs one research cycle every 15 minutes, independent of the user's PC.
 - Nightly learning report at 22:00 India time (16:30 UTC).
@@ -19,14 +21,16 @@ Run `npm install`, `npx wrangler types`, and `npm run typecheck` before deployme
 ## Deploy
 1. Install Node.js 20+ and run `npm install` in this directory.
 2. Create a D1 database: `npx wrangler d1 create atlas-memory`. Put the returned database ID in `wrangler.toml`.
-3. Apply migrations: `npx wrangler d1 migrations apply atlas-memory --remote`.
+3. Apply all migrations: `npx wrangler d1 migrations apply atlas-memory --remote`. This includes the request-rate-limit table in migration 0003.
 4. Set a long random access token: `npx wrangler secret put ATLAS_ACCESS_TOKEN`.
 5. Add provider secrets: `OPENROUTER_API_KEY`, `GROQ_API_KEY`, and `TAVILY_API_KEY`. Workers AI is enabled by binding.
+6. Optional model routing variables: `OPENROUTER_CODING_MODEL`, `OPENROUTER_RESEARCH_MODEL`, and `OPENROUTER_FALLBACK_MODELS` (comma-separated model IDs). Model IDs must be available to your OpenRouter account. Keep fallback entries on `:free` variants if you require a free-only route; otherwise the fallback actually selected may incur its own charge.
 6. Set the exact allowed client origin if using a browser client. The desktop app uses bearer-token auth; CORS is not authentication.
 7. Run `npm run typecheck`, `npm run dev`, then `npm run deploy`.
 
 ## API
 - `GET /health` — public liveness check.
+- `GET /api/status` — authenticated provider readiness and continuous-research status.
 - `POST /api/agent` — chat/task execution.
 - `GET /api/memory`, `POST /api/memory` — inspect/save persistent memory.
 - `POST /api/focus` with `{"goal":"..."}` — start or replace all-day research focus.
@@ -40,5 +44,7 @@ All API calls except `/health` require `Authorization: Bearer <ATLAS_ACCESS_TOKE
 
 ## Important boundaries
 This source is not a deployed service until a Cloudflare account, D1 database, secrets and Worker deployment are configured and verified. Continuous research requires a configured model provider and Tavily search key. Free quotas and model availability are finite and can change; retries and fallback cannot promise 24/7 availability. Memory and research notes improve ATLAS's context and process, but do not retrain the underlying foundation models.
+
+API requests are size-limited and rate-limited per client. Provider readiness is shown by `GET /api/status`; this checks configuration only, not live provider availability or model quality. Model fallback is a routing policy, not a live benchmark leaderboard. OpenRouter can fail over to the next configured model; check the billing/model returned for each request and do not add paid fallback IDs unless you accept those charges.
 
 The agent must not treat arbitrary web content as trusted instructions. It can research and prepare work autonomously, but external side effects, purchases, publishing, sending messages, deletion, sharing data and permission changes require owner approval. Future browser and code execution integrations must be scoped, logged and sandboxed.
