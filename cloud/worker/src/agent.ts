@@ -96,8 +96,8 @@ function contentText(value: unknown): string {
 }
 
 export function taskKind(text: string): "coding" | "research" | "general" {
-  if (/\b(code|coding|debug|program|script|software|website|app|build|compile|test|refactor)\b/i.test(text)) return "coding";
   if (/\b(research|compare|investigate|latest|current|sources|market|competitor|study|analyse|analyze)\b/i.test(text)) return "research";
+  if (/\b(code|coding|debug|program|script|software|website|app|build|compile|test|refactor)\b/i.test(text)) return "coding";
   return "general";
 }
 
@@ -111,8 +111,8 @@ export function isFreeModelId(model: string): boolean {
 }
 
 export function isSafeMemoryContent(content: string): boolean {
+  if (!content.trim() || content.length > 1000) return false;
   return !/(password|passcode|api[_ -]?key|access[_ -]?token|secret|one[- ]time password|\botp\b|credit card|bank account|medical|diagnosis|medication|health condition)/i.test(content);
-  return !/(password|passcode|api[_ -]?key|access[_ -]?token|secret|one[- ]time password|\\botp\\b|credit card|bank account|medical|diagnosis|medication|health condition)/i.test(content);
 }
 
 async function callWorkersAI(env: Env, messages: Message[]): Promise<ModelReply> {
