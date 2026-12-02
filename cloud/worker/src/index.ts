@@ -1,3 +1,5 @@
+import { WorkflowEntrypoint } from "cloudflare:workers";
+import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
 export interface Env {
   DB: D1Database;
   AI?: Ai;
@@ -190,4 +192,27 @@ export default {
     } catch (e) { return cors(req,env,json({error:"ATLAS request failed",detail:String(e)},500)); }
   }
 };
-\n\nexport class AtlasTaskWorkflow extends WorkflowEntrypoint<Env, { taskId: string; goal: string }> {\n  async run(event: WorkflowEvent<{ taskId: string; goal: string }>, step: WorkflowStep) {\n    const { taskId, goal } = event.payload;\n    await step.do("mark-running", async () => {\n      await this.env.DB.prepare("UPDATE tasks SET status=?, updated_at=? WHERE id=?").bind("running",new Date().toISOString(),taskId).run();\n    });\n    try {\n      const result = await step.do("execute-agent-goal", { retries:{ limit:2, delay:"10 seconds", backoff:"exponential" } }, async () => {\n        const output = await runAgent(this.env,goal,"task-"+taskId);\n        return output.answer;\n      });\n      await step.do("mark-completed", async () => {\n        await this.env.DB.prepare("UPDATE tasks SET status=?, result=?, updated_at=? WHERE id=?").bind("completed",result,new Date().toISOString(),taskId).run();\n      });\n    } catch (error) {\n      await step.do("mark-failed", async () => {\n        await this.env.DB.prepare("UPDATE tasks SET status=?, error=?, updated_at=? WHERE id=?").bind("failed",String(error).slice(0,4000),new Date().toISOString(),taskId).run();\n      });\n      throw error;\n    }\n  }\n}\n
+
+
+export class AtlasTaskWorkflow extends WorkflowEntrypoint<Env, { taskId: string; goal: string }> {
+  async run(event: WorkflowEvent<{ taskId: string; goal: string }>, step: WorkflowStep) {
+    const { taskId, goal } = event.payload;
+    await step.do("mark-running", async () => {
+      await this.env.DB.prepare("UPDATE tasks SET status=?, updated_at=? WHERE id=?").bind("running",new Date().toISOString(),taskId).run();
+    });
+    try {
+      const result = await step.do("execute-agent-goal", { retries:{ limit:2, delay:"10 seconds", backoff:"exponential" } }, async () => {
+        const output = await runAgent(this.env,goal,"task-"+taskId);
+        return output.answer;
+      });
+      await step.do("mark-completed", async () => {
+        await this.env.DB.prepare("UPDATE tasks SET status=?, result=?, updated_at=? WHERE id=?").bind("completed",result,new Date().toISOString(),taskId).run();
+      });
+    } catch (error) {
+      await step.do("mark-failed", async () => {
+        await this.env.DB.prepare("UPDATE tasks SET status=?, error=?, updated_at=? WHERE id=?").bind("failed",String(error).slice(0,4000),new Date().toISOString(),taskId).run();
+      });
+      throw error;
+    }
+  }
+}
