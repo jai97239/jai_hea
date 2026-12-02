@@ -1,5 +1,5 @@
-import { runAgent, runModel } from "./index";
-import type { Env } from "./index";
+import { runAgent, runModel } from "./agent";
+import type { Env } from "./types";
 
 export async function runResearchCycle(env: Env) {
   const focus = await env.DB.prepare("SELECT * FROM focus_sessions WHERE id=1 AND active=1").first<{goal:string}>();
