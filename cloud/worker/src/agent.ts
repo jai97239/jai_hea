@@ -77,7 +77,7 @@ function list(value?: string, max = 3): string[] {
 
 async function callWorkersAI(env: Env, messages: Message[]): Promise<ModelReply> {
   if (!env.AI) throw new Error("Workers AI is not configured");
-  const model = env.WORKERS_AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+  const model = env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it";
   const output = await env.AI.run(model, {
     messages,
     tools: [searchTool],
@@ -96,8 +96,11 @@ async function callOpenRouter(env: Env, messages: Message[], task: "coding" | "r
     ? env.OPENROUTER_CODING_MODEL
     : task === "research" && env.OPENROUTER_RESEARCH_MODEL
       ? env.OPENROUTER_RESEARCH_MODEL
-      : env.OPENROUTER_MODEL || "openai/gpt-oss-120b:free";
+      : env.OPENROUTER_MODEL || "openrouter/free";
   const models = [primary, ...list(env.OPENROUTER_FALLBACK_MODELS, 2).filter(x => x !== primary)];
+  // Free router chooses a current free model with the required capabilities.
+  // Explicit IDs use OpenRouter's ordered model fallback array.
+  const modelSelection = primary === "openrouter/free" ? { model: primary } : { models };
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
@@ -108,7 +111,7 @@ async function callOpenRouter(env: Env, messages: Message[], task: "coding" | "r
       "X-Title": "ATLAS Personal Agent"
     },
     body: JSON.stringify({
-      models,
+      ...modelSelection,
       messages,
       tools: [{ type: "function", function: { name: searchTool.name, description: searchTool.description, parameters: searchTool.parameters } }],
       tool_choice: "auto",
