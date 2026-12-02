@@ -79,7 +79,7 @@ export default {
       }
       if (url.pathname === "/api/status" && req.method === "GET") {
         const focus = await env.DB.prepare("SELECT goal,active,started_at,updated_at,next_run_at FROM focus_sessions WHERE id=1").first();
-        return cors(req,env,json({ok:true,service:"ATLAS Cloud Core",providers:{workers_ai:!!env.AI,openrouter:!!env.OPENROUTER_API_KEY,groq:!!env.GROQ_API_KEY,web_search:true,tavily:!!env.TAVILY_API_KEY},focus:focus || {active:false},checked_at:new Date().toISOString()}));
+        return cors(req,env,json({ok:true,service:"ATLAS Cloud Core",providers:{workers_ai:!!env.AI,openrouter:!!env.OPENROUTER_API_KEY,groq:!!env.GROQ_API_KEY,web_search:true,tavily:!!env.TAVILY_API_KEY,durable_workflows:!!env.ATLAS_TASKS},focus:focus || {active:false},checked_at:new Date().toISOString()}));
       }
       if (url.pathname === "/api/memory" && req.method === "GET") {
         const rows = await env.DB.prepare("SELECT id,kind,content,source,created_at FROM memories ORDER BY created_at DESC LIMIT 100").all();
@@ -118,11 +118,21 @@ export default {
         const b = await readJson(req,16384) as {goal?:unknown};
         if (typeof b.goal !== "string" || !b.goal.trim()) return cors(req,env,json({error:"goal is required"},400));
         if (b.goal.length > 10000) return cors(req,env,json({error:"goal exceeds 10,000 characters"},413));
+        if (!env.ATLAS_TASKS) {
+          return cors(req,env,json({error:"Durable background tasks are not configured on this deployment. The task was not queued."},503));
+        }
         const id = crypto.randomUUID();
         const goal=b.goal;
-        await env.DB.prepare("INSERT INTO tasks(id,goal,status,created_at,updated_at) VALUES(?,?,?,?,?)").bind(id,goal,"queued",new Date().toISOString(),new Date().toISOString()).run();
-        if (env.ATLAS_TASKS) await env.ATLAS_TASKS.create({id,params:{taskId:id,goal}});
-        return cors(req,env,json({task_id:id,status:env.ATLAS_TASKS?"queued":"recorded"},202));
+        const now = new Date().toISOString();
+        await env.DB.prepare("INSERT INTO tasks(id,goal,status,created_at,updated_at) VALUES(?,?,?,?,?)").bind(id,goal,"queued",now,now).run();
+        try {
+          await env.ATLAS_TASKS.create({id,params:{taskId:id,goal}});
+        } catch (error) {
+          await env.DB.prepare("UPDATE tasks SET status=?, error=?, updated_at=? WHERE id=?")
+            .bind("failed",String(error).slice(0,4000),new Date().toISOString(),id).run();
+          throw error;
+        }
+        return cors(req,env,json({task_id:id,status:"queued"},202));
       }
       if (url.pathname.startsWith("/api/tasks/") && req.method === "GET") {
         const id = url.pathname.split("/").pop()!;
