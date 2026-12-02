@@ -483,6 +483,7 @@ class VoiceCompanion:
                     companion.pairing_code = ""
                     cookie = "atlas_phone=" + companion.session_token + "; Path=/; Max-Age=" + str(SESSION_TTL_SECONDS) + "; Secure; HttpOnly; SameSite=Strict"
                     self._json({"paired": True}, 200, {"Set-Cookie": cookie})
+                    companion._status("Phone paired. Your phone microphone session is authenticated.")
 
             def _voice(self):
                 content_type = self.headers.get("Content-Type", "")
