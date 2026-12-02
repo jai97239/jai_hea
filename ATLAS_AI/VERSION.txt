@@ -1,0 +1,3 @@
+ATLAS Desktop 0.1.0
+Default model: gemini-3.8-flash
+Build target: Windows x64
