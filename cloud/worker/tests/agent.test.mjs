@@ -113,7 +113,8 @@ test("page reader rejects non-HTTPS, local and private-address URLs", () => {
     "https://10.10.0.5",
     "https://169.254.169.254",
     "https://192.168.1.1",
-    "https://[::1]"
+    "https://[::1]",
+    "https://example.com:8443"
   ]) {
     assert.throws(() => publicHttpsUrl(url), undefined, url);
   }
