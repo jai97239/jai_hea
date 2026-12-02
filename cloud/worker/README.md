@@ -32,3 +32,4 @@ All API calls except `/health` require `Authorization: Bearer <ATLAS_ACCESS_TOKE
 This is an executable source foundation, not a deployed service. It does not yet have a live URL, D1 database, configured secrets or verified desktop-to-cloud connection. The Workflow class and binding are included, but they become operational only after deployment and verification. Arbitrary browser control and general code execution are intentionally not included in this first release. Provider free quotas and model availability can change; fallback cannot guarantee uninterrupted service.
 
 Never commit secrets. Keep external actions behind explicit approvals and use isolated execution environments for future code-running tools.
+\n
