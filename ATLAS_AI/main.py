@@ -15,7 +15,7 @@ class AtlasRemote:
         root.configure(bg="#101722")
         self.events=queue.Queue()
         self.busy=False
-        self.conversation_id=None
+        self.conversation_id=keyring.get_password(SERVICE,"conversation_id")
         self.endpoint=keyring.get_password(SERVICE,"endpoint") or DEFAULT_URL
         self.build()
         root.after(150,self.poll)
@@ -79,7 +79,13 @@ class AtlasRemote:
             r=self.request("/api/agent","POST",{"message":msg,"conversation_id":self.conversation_id})
             r.raise_for_status(); data=r.json()
             self.conversation_id=data.get("conversation_id",self.conversation_id)
-            return f"{data.get('answer','No answer returned')}\n\nProvider: {data.get('provider','unknown')} • Reasoning/tool rounds: {data.get('steps','?')} • Conversation: {self.conversation_id}"
+            if self.conversation_id:
+                keyring.set_password(SERVICE,"conversation_id",self.conversation_id)
+            sources=data.get("sources") or []
+            source_lines="\n".join(f"• {item.get('title','Source')}: {item.get('url','')}" for item in sources[:8])
+            metadata=f"\n\nProvider: {data.get('provider','unknown')} • Model: {data.get('model','default')} • Agent rounds: {data.get('steps','?')}"
+            if source_lines: metadata += "\n\nSources used:\n" + source_lines
+            return f"{data.get('answer','No answer returned')}{metadata}"
         self.run("Cloud agent is planning, researching and working…",work)
     def health(self):
         def work():
@@ -89,8 +95,8 @@ class AtlasRemote:
             providers=data.get("providers",{})
             provider_line=", ".join(f"{name}: {'ready' if ready else 'not configured'}" for name,ready in providers.items())
             focus=data.get("focus") or {}
-            focus_line=("\\nActive research: "+str(focus.get("goal",""))) if focus.get("active") else "\\nContinuous research: paused / not started"
-            return "Cloud service reachable.\\n"+provider_line+focus_line+"\\n\\nThis checks configuration, not live model health."
+            focus_line=("\nActive research: "+str(focus.get("goal",""))) if focus.get("active") else "\nContinuous research: paused / not started"
+            return "Cloud service reachable.\n"+provider_line+focus_line+"\n\nThis checks configuration, not live model health."
         self.run("Checking cloud service and provider configuration…",work)
     def memory(self):
         def work():
