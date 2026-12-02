@@ -470,6 +470,9 @@ class AtlasRemote:
         threading.Thread(target=worker, daemon=True).start()
 
     def send(self):
+        if self.busy:
+            self.write("SYSTEM", "ATLAS is still processing the previous command. Please wait for its response.")
+            return
         message = self.prompt.get().strip()
         if not message:
             return
@@ -807,8 +810,15 @@ class AtlasRemote:
                 kind, value = self.events.get_nowait()
                 if kind == "voice_status":
                     self.write("PHONE MIC", value)
-                    if "Transcribing" in str(value):
+                    status_text = str(value).lower()
+                    if "paired" in status_text:
+                        self.voice_state = "PAIRED"
+                        self.set_core("listening", "PHONE MICROPHONE PAIRED")
+                        self.refresh_status_cards()
+                    elif "transcribing" in status_text:
                         self.set_core("listening", "TRANSCRIBING VOICE")
+                    elif "session is ready" in status_text:
+                        self.set_core("listening", "PHONE LINK READY")
                     continue
 
                 self.busy = False
@@ -853,7 +863,9 @@ class AtlasRemote:
                     self.write("ATLAS • ERROR", value)
                     if "ATLAS Cloud is not connected" in str(value):
                         self.cloud_state = "NOT CONFIGURED"
-                        self.refresh_status_cards()
+                    if "checksum" in str(value).lower() or "tunnel" in str(value).lower():
+                        self.voice_state = "ERROR"
+                    self.refresh_status_cards()
         except queue.Empty:
             pass
         self.root.after(120, self.poll)
