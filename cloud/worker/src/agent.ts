@@ -214,9 +214,10 @@ async function callGroq(env: Env, messages: Message[]): Promise<ModelReply> {
 async function callModel(env: Env, messages: Message[], task: "coding" | "research" | "general"): Promise<ModelReply> {
   const providers: Array<() => Promise<ModelReply>> = [];
   if (env.OPENROUTER_API_KEY) providers.push(() => callOpenRouter(env, messages, task));
-  if (env.GROQ_API_KEY) providers.push(() => callGroq(env, messages));
+  if (env.ATLAS_ALLOW_GROQ_FREE === "true" && env.GROQ_API_KEY) providers.push(() => callGroq(env, messages));
   // Workers AI has a daily free allocation but can be metered on paid accounts.
   // Keep it disabled unless the owner explicitly opts in after checking their plan.
+  if (env.ATLAS_ALLOW_GROQ_FREE === "true" && env.GROQ_API_KEY) providers.push(() => callGroq(env, messages));
   if (env.ATLAS_ALLOW_WORKERS_AI === "true" && env.AI) providers.push(() => callWorkersAI(env, messages));
   if (!providers.length) throw new Error("No model provider configured. Connect Workers AI, OpenRouter or Groq.");
   const failures: string[] = [];
@@ -243,7 +244,7 @@ export function decodeHtml(value: string): string {
 async function searchWeb(env: Env, query: string): Promise<{ results: Source[]; provider: string; note?: string }> {
   const cleanQuery = query.trim().slice(0, 500);
   if (!cleanQuery) throw new Error("Search query cannot be empty");
-  if (env.TAVILY_API_KEY) {
+  if (env.TAVILY_API_KEY && env.ATLAS_ALLOW_TAVILY_FREE === "true") {
     try {
       const response = await fetch("https://api.tavily.com/search", {
         method: "POST",
