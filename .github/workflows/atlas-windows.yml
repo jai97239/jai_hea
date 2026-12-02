@@ -30,7 +30,7 @@ jobs:
           python -m unittest discover -s ATLAS_AI -p 'test_*.py'
       - name: Download and execute the pinned Cloudflare Tunnel binary
         run: |
-          python -c "from voice_companion import ensure_cloudflared; import subprocess; p=ensure_cloudflared(); r=subprocess.run([str(p), '--version'], capture_output=True, text=True, timeout=20); print(r.stdout or r.stderr); assert r.returncode == 0"
+          python -c "import sys; sys.path.insert(0, 'ATLAS_AI'); from voice_companion import ensure_cloudflared; import subprocess; p=ensure_cloudflared(); r=subprocess.run([str(p), '--version'], capture_output=True, text=True, timeout=20); print(r.stdout or r.stderr); assert r.returncode == 0"
       - name: Establish and stop a real email-gated Cloudflare Quick Tunnel
         run: python ATLAS_AI/smoke_tunnel.py
         timeout-minutes: 2
