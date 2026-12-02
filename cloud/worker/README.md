@@ -10,7 +10,7 @@ Cloud-hosted personal agent API. The Windows executable is a remote console; rea
 - OpenRouter's `openrouter/free` router automatically selects an available free model with required capabilities; explicit model IDs can use ordered fallback through `OPENROUTER_FALLBACK_MODELS`. Task-specific model overrides are supported.
 - Efficient Cloudflare Workers AI fallback using Google Gemma 4 26B A4B with native function calling, reasoning and vision.
 - Optional Tavily web research, source capture and bounded research/tool loop.
-- Continuous research focus: once started, a Cloudflare Cron Trigger runs one research cycle every 15 minutes, independent of the user's PC.
+- Continuous research focus: once started, a Cloudflare Cron Trigger runs one research cycle every 15 minutes, independent of the user's PC. Each slot is claimed atomically and notes are isolated by focus goal.
 - Nightly learning report at 22:00 India time (16:30 UTC).
 - Durable Cloudflare Workflow for individual background tasks.
 - Pause control for continuous research.
