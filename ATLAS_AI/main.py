@@ -1,5 +1,5 @@
 from __future__ import annotations
-import os, re, threading, queue, tkinter as tk
+import os, re, base64, io, threading, queue, tkinter as tk
 from tkinter import ttk, scrolledtext, messagebox
 import requests, keyring
 from voice_companion import VoiceCompanion
@@ -30,7 +30,7 @@ class AtlasRemote:
         style.configure("TButton",padding=8)
         header=ttk.Frame(self.root,padding=14); header.pack(fill="x")
         ttk.Label(header,text="ATLAS",font=("Segoe UI",24,"bold")).pack(side="left")
-        ttk.Label(header,text="CLOUD AGENT • REMOTE CONSOLE • v0.2.0",font=("Segoe UI",9)).pack(side="left",padx=16)
+        ttk.Label(header,text="CLOUD AGENT • REMOTE CONSOLE • PHONE VOICE v0.3.0",font=("Segoe UI",9)).pack(side="left",padx=16)
         ttk.Button(header,text="Settings",command=self.settings).pack(side="right")
         body=ttk.Frame(self.root,padding=14); body.pack(fill="both",expand=True)
         side=ttk.Frame(body,width=205); side.pack(side="left",fill="y",padx=(0,12)); side.pack_propagate(False)
@@ -122,9 +122,15 @@ class AtlasRemote:
             companion.stop()
         self.write("PHONE MIC","Private phone voice session stopped. The link and paired phone session are now invalid.")
     def show_phone_link(self,url,code):
-        w=tk.Toplevel(self.root); w.title("ATLAS — Connect your phone"); w.geometry("570x360"); w.transient(self.root)
+        w=tk.Toplevel(self.root); w.title("ATLAS — Connect your phone"); w.geometry("620x560"); w.transient(self.root)
         ttk.Label(w,text="Your private phone microphone link",font=("Segoe UI",16,"bold")).pack(anchor="w",padx=18,pady=(18,8))
-        ttk.Label(w,text="Connect your phone to the same hotspot, open this HTTPS link in Chrome or Safari, then enter the pairing code below.",wraplength=520).pack(anchor="w",padx=18,pady=4)
+        ttk.Label(w,text="Scan this QR with your phone camera, or open the link in Chrome or Safari. Connect your PC and phone through your phone hotspot.",wraplength=560).pack(anchor="w",padx=18,pady=4)
+        try:
+            import qrcode
+            qr=qrcode.make(url,box_size=5,border=2)
+            buffer=io.BytesIO(); qr.save(buffer,format="PNG")
+            self.phone_qr_image=tk.PhotoImage(data=base64.b64encode(buffer.getvalue()).decode("ascii"))
+            ttk.Label(w,image=self.phone_qr_image).pack(pady=6)
         link=tk.StringVar(value=url)
         entry=ttk.Entry(w,textvariable=link,font=("Segoe UI",10)); entry.pack(fill="x",padx=18,pady=10)
         ttk.Label(w,text="ONE-TIME PAIRING CODE",font=("Segoe UI",9,"bold")).pack(anchor="w",padx=18,pady=(8,2))
