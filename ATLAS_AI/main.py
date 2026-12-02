@@ -84,8 +84,14 @@ class AtlasRemote:
     def health(self):
         def work():
             r=requests.get(self.endpoint.rstrip("/")+"/health",timeout=15); r.raise_for_status()
-            return "Cloud service reachable: "+str(r.json())
-        self.run("Checking cloud service…",work)
+            status=self.request("/api/status"); status.raise_for_status()
+            data=status.json()
+            providers=data.get("providers",{})
+            provider_line=", ".join(f"{name}: {'ready' if ready else 'not configured'}" for name,ready in providers.items())
+            focus=data.get("focus") or {}
+            focus_line=("\\nActive research: "+str(focus.get("goal",""))) if focus.get("active") else "\\nContinuous research: paused / not started"
+            return "Cloud service reachable.\\n"+provider_line+focus_line+"\\n\\nThis checks configuration, not live model health."
+        self.run("Checking cloud service and provider configuration…",work)
     def memory(self):
         def work():
             r=self.request("/api/memory"); r.raise_for_status()
