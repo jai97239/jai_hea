@@ -26,7 +26,7 @@ jobs:
           pip install -r ATLAS_AI/requirements.txt
       - name: Syntax check
         run: |
-          python -m py_compile ATLAS_AI/main.py ATLAS_AI/voice_companion.py ATLAS_AI/smoke_tunnel.py ATLAS_AI/smoke_ui.py
+          python -m py_compile ATLAS_AI/main.py ATLAS_AI/voice_companion.py ATLAS_AI/smoke_tunnel.py ATLAS_AI/smoke_ui.py ATLAS_AI/smoke_speech.py
           python -m unittest discover -s ATLAS_AI -p 'test_*.py'
       - name: Launch the desktop UI and verify the animated HUD
         run: python ATLAS_AI/smoke_ui.py
@@ -36,8 +36,14 @@ jobs:
       - name: Establish and stop a real email-gated Cloudflare Quick Tunnel
         run: python ATLAS_AI/smoke_tunnel.py
         timeout-minutes: 2
+      - name: Generate speech and verify local Whisper transcription
+        run: python ATLAS_AI/smoke_speech.py
+        timeout-minutes: 8
       - name: Build executable
         run: pyinstaller --noconfirm --clean --onefile --windowed --name ATLAS --collect-all faster_whisper --collect-all ctranslate2 --collect-all av --collect-all huggingface_hub --collect-all tokenizers --collect-all qrcode --collect-all PIL ATLAS_AI/main.py
+      - name: Launch packaged EXE and verify it stays running
+        run: python -c "import subprocess,time; p=subprocess.Popen(['dist/ATLAS.exe']); time.sleep(10); code=p.poll(); p.terminate() if code is None else None; p.wait(timeout=15) if code is None else None; assert code is None, 'Packaged ATLAS exited during startup with code ' + str(code)"
+        timeout-minutes: 2
       - uses: actions/upload-artifact@v4
         with:
           name: ATLAS-Cloud-Console-Windows
