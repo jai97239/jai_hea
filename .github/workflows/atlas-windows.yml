@@ -1,0 +1,31 @@
+name: ATLAS Windows Console
+on:
+  push:
+    branches: [atlas-cloud-core]
+    paths:
+      - "ATLAS_AI/**"
+      - ".github/workflows/atlas-windows.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests keyring pyinstaller
+      - name: Syntax check
+        run: python -m py_compile ATLAS_AI/main.py
+      - name: Build executable
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name ATLAS ATLAS_AI/main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATLAS-Cloud-Console-Windows
+          path: dist/ATLAS.exe
+          retention-days: 14
