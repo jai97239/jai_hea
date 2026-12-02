@@ -1,0 +1,29 @@
+name: ATLAS Cloud Type Check
+on:
+  push:
+    branches: [atlas-cloud-core]
+    paths:
+      - "cloud/worker/**"
+      - ".github/workflows/atlas-cloud-check.yml"
+  pull_request:
+    paths:
+      - "cloud/worker/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloud/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: cloud/worker/package.json
+      - run: npm install
+      - run: npx wrangler types
+      - run: npm run typecheck
