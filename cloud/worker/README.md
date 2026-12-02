@@ -10,7 +10,7 @@ Cloud-hosted personal agent API. The Windows executable is a remote console; rea
 - ATLAS enforces a zero-spend model policy: only `openrouter/free` or explicit `:free` model IDs are accepted, and paid fallback IDs are silently ignored. Coding and research use specialist free models, with explicit free-only fallbacks.
 - Optional Google Gemma 4 Workers AI route (explicit opt-in only; not used by the zero-spend default configuration).
 - Optional Tavily web research, source capture and bounded research/tool loop.
-- Continuous research focus: once started, a Cloudflare Cron Trigger runs up to five research cycles per day, independent of the user's PC. Each slot is claimed atomically and notes are isolated by focus goal. The reduced cadence preserves free-model requests for interactive chats.
+- Continuous research focus: once started, a Cloudflare Cron Trigger runs three research cycles per day at 09:00, 15:00 and 20:00 India time, independent of the user's PC. Each slot is claimed atomically and notes are isolated by focus goal. The reduced cadence preserves free-model requests for interactive chats.
 - Nightly learning report at 22:00 India time (16:30 UTC).
 - Durable Cloudflare Workflow for individual background tasks.
 - Pause control for continuous research.
