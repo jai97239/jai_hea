@@ -285,12 +285,12 @@ async function searchWeb(env: Env, query: string): Promise<{ results: Source[]; 
 function publicHttpsUrl(raw: string): URL {
   if (raw.length > 2000) throw new Error("URL is too long");
   const url = new URL(raw);
-  if (url.protocol !== "https:" || url.username || url.password) throw new Error("Only public HTTPS URLs are allowed");
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
   if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
       host.endsWith(".internal") || host.endsWith(".onion") || host === "metadata.google.internal") {
     throw new Error("Private or local hosts are not allowed");
-  }
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
   if (/^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host)) {
     const octets = host.split(".").map(Number);
     const [a, b] = octets;
@@ -351,14 +351,14 @@ async function fetchPage(rawUrl: string): Promise<{ title: string; url: string; 
   const raw = await readLimited(response, 220000);
   let title = current.hostname;
   let content = raw;
-  if (contentType.includes("html") || contentType.includes("xhtml")) {
+    const titleMatch = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const titleMatch = raw.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i);
     if (titleMatch) title = decodeHtml(titleMatch[1].replace(/<[^>]+>/g, " ").trim()).slice(0, 240) || title;
-    content = raw
-      .replace(/<(script|style|noscript|svg|nav|footer|header|form|iframe)[^>]*>[\\s\\S]*?<\\/\\1>/gi, " ")
+      .replace(/<(script|style|noscript|svg|nav|footer|header|form|iframe)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<!--([\s\S]*?)-->/g, " ")
       .replace(/<!--([\\s\\S]*?)-->/g, " ")
       .replace(/<[^>]+>/g, " ");
-  }
+  content = decodeHtml(content).replace(/\s+/g, " ").trim().slice(0, 10000);
   content = decodeHtml(content).replace(/\\s+/g, " ").trim().slice(0, 10000);
   if (content.length < 80) throw new Error("Page returned too little readable text");
   return { title, url: current.toString(), content };
