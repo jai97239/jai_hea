@@ -29,4 +29,5 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: node --check scripts/bootstrap-d1.mjs
+      - run: node scripts/test-web-console.mjs
       - run: python3 scripts/test-migrations.py
