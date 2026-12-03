@@ -275,9 +275,9 @@ class VoiceCompanion:
 
     def __init__(self, agent_callback, status_callback=None, allowed_email: str = ""):
         self.agent_callback = agent_callback
-        self.allowed_email = (allowed_email or "").strip().lower()
-        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", self.allowed_email):
-            raise ValueError("Set your email address in ATLAS Settings. Cloudflare will send a one-time access PIN before the phone page opens.")
+        # Cloudflare email-gated Quick Tunnels are disabled due to upstream POST 401s.
+        # ATLAS enforces access with a 128-bit one-time pairing code and HttpOnly session cookie.
+        self.allowed_email = ""
         self.status_callback = status_callback
         self.transcriber = LocalWhisper()
         self.server = None
