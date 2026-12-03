@@ -90,6 +90,11 @@ async function saveMessage(env: Env, id: string, role: string, content: string) 
   await env.DB.prepare("INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)")
     .bind(id, role, content.slice(0, 30000), new Date().toISOString()).run();
 }
+async function systemEnabled(env: Env): Promise<boolean> {
+  const row = await env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
+  return row ? Number(row.enabled) === 1 : true;
+}
+
 import { runResearchCycle, writeNightlyReport } from "./continuous";
 
 async function runScheduledSafely(env: Env, eventType: string, task: () => Promise<void>) {
@@ -109,6 +114,7 @@ async function runScheduledSafely(env: Env, eventType: string, task: () => Promi
 
 export default {
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    if (!(await systemEnabled(env))) return;
     if (controller.cron === "30 16 * * *") {
       ctx.waitUntil(runScheduledSafely(env,"nightly_report",() => writeNightlyReport(env)));
     } else {
@@ -159,6 +165,38 @@ export default {
     }
     if (!(await enforceRateLimit(req,env,url.pathname))) return cors(req,env,json({error:"Rate limit exceeded. Try again in a minute."},429));
     try {
+      if (url.pathname === "/api/control" && req.method === "GET") {
+        const row = await env.DB.prepare("SELECT enabled,changed_at,changed_by,reason FROM system_control WHERE id=1").first();
+        return cors(req,env,json({enabled:row ? Number(row.enabled) === 1 : true,changed_at:row?.changed_at || null,changed_by:row?.changed_by || "system",reason:row?.reason || "",owner_only:true}));
+      }
+      if (url.pathname === "/api/control/emergency-stop" && req.method === "POST") {
+        const body = req.body ? await readJson(req,4096) : {};
+        const reason = typeof body.reason === "string" ? body.reason.slice(0,500) : "Emergency stop activated by owner";
+        const now = new Date().toISOString();
+        await env.DB.batch([
+          env.DB.prepare("UPDATE system_control SET enabled=0,changed_at=?,changed_by='owner',reason=? WHERE id=1").bind(now,reason),
+          env.DB.prepare("UPDATE focus_sessions SET active=0,updated_at=? WHERE id=1").bind(now),
+          env.DB.prepare("UPDATE tasks SET status='paused',error='Paused by owner emergency stop',updated_at=? WHERE status IN ('queued','running')").bind(now),
+          env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES('owner_emergency_stop',?,?)").bind(reason,now)
+        ]);
+        return cors(req,env,json({enabled:false,stopped:true,changed_at:now,notice:"New agent work, scheduled research and queued tasks are blocked. An already-running provider request may finish before its next safety check."}));
+      }
+      if (url.pathname === "/api/control/resume" && req.method === "POST") {
+        const now = new Date().toISOString();
+        await env.DB.batch([
+          env.DB.prepare("UPDATE system_control SET enabled=1,changed_at=?,changed_by='owner',reason='Resumed by owner' WHERE id=1").bind(now),
+          env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES('owner_resume','Owner explicitly resumed ATLAS',?)").bind(now)
+        ]);
+        return cors(req,env,json({enabled:true,resumed:true,changed_at:now,notice:"ATLAS is enabled. Paused tasks are not automatically restarted; create or resume them explicitly."}));
+      }
+      if (!(await systemEnabled(env)) && !(
+        (url.pathname === "/api/status" && req.method === "GET") ||
+        (url.pathname === "/api/control" && req.method === "GET") ||
+        (url.pathname === "/api/auth/session" && req.method === "GET") ||
+        (url.pathname === "/api/logout" && req.method === "POST")
+      )) {
+        return cors(req,env,json({error:"ATLAS is stopped by the owner. Resume it from the control panel to run tasks.",code:"OWNER_EMERGENCY_STOP"},423));
+      }
       if (url.pathname === "/api/auth/session" && req.method === "GET") {
         return cors(req,env,json({authenticated:true}));
       }
@@ -183,7 +221,8 @@ export default {
       }
       if (url.pathname === "/api/status" && req.method === "GET") {
         const focus = await env.DB.prepare("SELECT goal,active,started_at,updated_at,next_run_at FROM focus_sessions WHERE id=1").first();
-        return cors(req,env,json({ok:true,service:"ATLAS Cloud Core",providers:{workers_ai:env.ATLAS_ALLOW_WORKERS_AI === "true" && !!env.AI,openrouter:!!env.OPENROUTER_API_KEY,groq:env.ATLAS_ALLOW_GROQ_FREE === "true" && !!env.GROQ_API_KEY,tavily:env.ATLAS_ALLOW_TAVILY_FREE === "true" && !!env.TAVILY_API_KEY,duckduckgo_fallback:true,durable_workflows:!!env.ATLAS_TASKS},models:{general:env.OPENROUTER_MODEL || "openrouter/free",coding:env.OPENROUTER_CODING_MODEL || env.OPENROUTER_MODEL || "openrouter/free",research:env.OPENROUTER_RESEARCH_MODEL || env.OPENROUTER_MODEL || "openrouter/free",groq:env.GROQ_MODEL || "openai/gpt-oss-20b",workers_ai:env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it"},focus:focus || {active:false},free_policy:{openrouter_paid_models_blocked:true,optional_providers_opt_in_required:true,workers_ai_opt_in:env.ATLAS_ALLOW_WORKERS_AI === "true",groq_opt_in:env.ATLAS_ALLOW_GROQ_FREE === "true",tavily_opt_in:env.ATLAS_ALLOW_TAVILY_FREE === "true",research_schedule:"three cycles at 09:00, 15:00 and 20:00 IST plus 22:00 IST report"},checked_at:new Date().toISOString()}));
+        const control = await env.DB.prepare("SELECT enabled,changed_at,reason FROM system_control WHERE id=1").first<{enabled:number;changed_at:string;reason:string}>();
+        return cors(req,env,json({ok:true,service:"ATLAS Cloud Core",control:{enabled:control ? Number(control.enabled)===1 : true,changed_at:control?.changed_at || null,reason:control?.reason || ""},providers:{workers_ai:env.ATLAS_ALLOW_WORKERS_AI === "true" && !!env.AI,openrouter:!!env.OPENROUTER_API_KEY,groq:env.ATLAS_ALLOW_GROQ_FREE === "true" && !!env.GROQ_API_KEY,tavily:env.ATLAS_ALLOW_TAVILY_FREE === "true" && !!env.TAVILY_API_KEY,duckduckgo_fallback:true,durable_workflows:!!env.ATLAS_TASKS},models:{general:env.OPENROUTER_MODEL || "openrouter/free",coding:env.OPENROUTER_CODING_MODEL || env.OPENROUTER_MODEL || "openrouter/free",research:env.OPENROUTER_RESEARCH_MODEL || env.OPENROUTER_MODEL || "openrouter/free",groq:env.GROQ_MODEL || "openai/gpt-oss-20b",workers_ai:env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it"},focus:focus || {active:false},free_policy:{openrouter_paid_models_blocked:true,optional_providers_opt_in_required:true,workers_ai_opt_in:env.ATLAS_ALLOW_WORKERS_AI === "true",groq_opt_in:env.ATLAS_ALLOW_GROQ_FREE === "true",tavily_opt_in:env.ATLAS_ALLOW_TAVILY_FREE === "true",research_schedule:"three cycles at 09:00, 15:00 and 20:00 IST plus 22:00 IST report"},checked_at:new Date().toISOString()}));
       }
       if (url.pathname === "/api/memory" && req.method === "GET") {
         const rows = await env.DB.prepare("SELECT id,kind,content,source,created_at FROM memories ORDER BY created_at DESC LIMIT 100").all();
@@ -259,11 +298,20 @@ export default {
 export class AtlasTaskWorkflow extends WorkflowEntrypoint<Env, { taskId: string; goal: string }> {
   async run(event: WorkflowEvent<{ taskId: string; goal: string }>, step: WorkflowStep) {
     const { taskId, goal } = event.payload;
+    const enabled = await this.env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
+    if (enabled && Number(enabled.enabled) !== 1) {
+      await this.env.DB.prepare("UPDATE tasks SET status='paused',error='Owner emergency stop is active',updated_at=? WHERE id=?").bind(new Date().toISOString(),taskId).run();
+      return;
+    }
     await step.do("mark-running", async () => {
+      const state = await this.env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
+      if (state && Number(state.enabled) !== 1) throw new Error("OWNER_EMERGENCY_STOP");
       await this.env.DB.prepare("UPDATE tasks SET status=?, updated_at=? WHERE id=?").bind("running",new Date().toISOString(),taskId).run();
     });
     try {
       const result = await step.do("execute-agent-goal", { retries:{ limit:2, delay:"10 seconds", backoff:"exponential" } }, async () => {
+        const state = await this.env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
+        if (state && Number(state.enabled) !== 1) throw new Error("OWNER_EMERGENCY_STOP");
         const output = await runAgent(this.env,goal,"task-"+taskId);
         return output.answer;
       });
@@ -271,10 +319,11 @@ export class AtlasTaskWorkflow extends WorkflowEntrypoint<Env, { taskId: string;
         await this.env.DB.prepare("UPDATE tasks SET status=?, result=?, updated_at=? WHERE id=?").bind("completed",result,new Date().toISOString(),taskId).run();
       });
     } catch (error) {
-      await step.do("mark-failed", async () => {
-        await this.env.DB.prepare("UPDATE tasks SET status=?, error=?, updated_at=? WHERE id=?").bind("failed",String(error).slice(0,4000),new Date().toISOString(),taskId).run();
+      const paused = String(error).includes("OWNER_EMERGENCY_STOP");
+      await step.do(paused ? "mark-paused" : "mark-failed", async () => {
+        await this.env.DB.prepare("UPDATE tasks SET status=?, error=?, updated_at=? WHERE id=?").bind(paused ? "paused" : "failed",String(error).slice(0,4000),new Date().toISOString(),taskId).run();
       });
-      throw error;
+      if (!paused) throw error;
     }
   }
 }
