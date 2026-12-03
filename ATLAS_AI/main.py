@@ -20,7 +20,7 @@ from voice_companion import VoiceCompanion
 
 SERVICE = "ATLAS_CLOUD"
 DEFAULT_URL = ""
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.5.1"
 
 BG = "#06111B"
 PANEL = "#0A1B29"
@@ -237,7 +237,7 @@ class AtlasRemote:
         self.phone_button.pack(fill="x", padx=12)
 
         self._label(p, "SESSION SECURITY", 8, MUTED, "bold").pack(anchor="w", padx=16, pady=(12, 5))
-        self._label(p, "One paired phone\n10-minute pairing code\nStop to revoke the link", 8, MUTED, justify="left", wraplength=180).pack(anchor="w", padx=16)
+        self._label(p, "One paired phone\n32-character one-time code\nStop to revoke the link", 8, MUTED, justify="left", wraplength=180).pack(anchor="w", padx=16)
 
         line2 = tk.Frame(p, bg=BORDER, height=1)
         line2.pack(fill="x", padx=14, pady=14)
@@ -771,7 +771,7 @@ class AtlasRemote:
     def settings(self):
         window = tk.Toplevel(self.root)
         window.title("ATLAS | Connection settings")
-        window.geometry("610x500")
+        window.geometry("610x430")
         window.configure(bg=BG)
         window.transient(self.root)
         window.grab_set()
@@ -783,17 +783,11 @@ class AtlasRemote:
         endpoint_entry = tk.Entry(window, textvariable=endpoint, bg=PANEL_2, fg=TEXT, insertbackground=CYAN, relief="flat", font=("Segoe UI", 10))
         endpoint_entry.pack(fill="x", padx=22, ipady=10)
 
-        self._label(window, "PHONE-LINK ACCESS EMAIL", 8, TEXT, "bold").pack(anchor="w", padx=22, pady=(16, 5))
-        access_email = tk.StringVar(value=keyring.get_password(SERVICE, "voice_access_email") or "")
-        email_entry = tk.Entry(window, textvariable=access_email, bg=PANEL_2, fg=TEXT, insertbackground=CYAN, relief="flat", font=("Segoe UI", 10))
-        email_entry.pack(fill="x", padx=22, ipady=9)
-        self._label(window, "Cloudflare will send a one-time PIN here before anyone can open your phone page.", 8, MUTED).pack(anchor="w", padx=22, pady=(4, 0))
-
         self._label(window, "PRIVATE ATLAS ACCESS TOKEN", 8, TEXT, "bold").pack(anchor="w", padx=22, pady=(14, 5))
         token = tk.StringVar()
         token_entry = tk.Entry(window, textvariable=token, show="•", bg=PANEL_2, fg=TEXT, insertbackground=CYAN, relief="flat", font=("Segoe UI", 10))
         token_entry.pack(fill="x", padx=22, ipady=10)
-        self._label(window, "The email and token are stored in Windows Credential Manager and are never written to the project.", 8, MUTED, wraplength=550, justify="left").pack(anchor="w", padx=22, pady=(8, 12))
+        self._label(window, "The private token is stored in Windows Credential Manager and is never written to the project.", 8, MUTED, wraplength=550, justify="left").pack(anchor="w", padx=22, pady=(8, 12))
 
         def save():
             value = endpoint.get().strip().rstrip("/")
@@ -809,7 +803,6 @@ class AtlasRemote:
                 return
             self.endpoint = value
             keyring.set_password(SERVICE, "endpoint", value)
-            keyring.set_password(SERVICE, "voice_access_email", email_value)
             if token.get().strip():
                 keyring.set_password(SERVICE, "access_token", token.get().strip())
             self.cloud_state = "NOT CHECKED" if value else "NOT CONFIGURED"
@@ -850,7 +843,7 @@ class AtlasRemote:
                     self.phone_button.configure(text="STOP PHONE LINK", state="normal")
                     self.set_core("listening", "PHONE LINK READY")
                     self.refresh_status_cards()
-                    self.write("PHONE MIC", "QR pairing link is ready. Scan it with your phone and enter the one-time code.")
+                    self.write("PHONE MIC", "QR pairing link is ready. Scan it with your phone and enter the 32-character one-time code.")
                     self.show_phone_link(value.get("phone_link", ""), value.get("pairing_code", ""))
 
                 elif kind == "ok" and isinstance(value, dict) and value.get("health"):
