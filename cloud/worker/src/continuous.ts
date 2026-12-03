@@ -18,6 +18,8 @@ export async function runResearchCycle(env: Env) {
   const previous = (notes.results || []).reverse().map(x => x.finding).join("\n\n").slice(-12000);
   const task = "Research goal: " + focus.goal + "\n\nPrevious work:\n" + (previous || "No previous work.") + "\n\nPerform one useful research cycle. Choose the most valuable unresolved question, research it using available web search, compare evidence, record source URLs, dates and uncertainty, avoid repeating prior work, and state the next best question. Do not perform external side effects. Return New findings, Evidence and URLs, Confidence, Next step.";
   const result = await runAgent(env, task, "continuous-" + Date.now());
+  const postResearchControl = await env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
+  if (!postResearchControl || Number(postResearchControl.enabled) !== 1) return;
   const sourceText = (result.sources || []).map((s:any) => (s.title || "Source") + ": " + (s.url || "")).join("\n");
   const fullFinding = result.answer + "\n\nSources captured:\n" + sourceText;
   await env.DB.prepare("INSERT INTO research_notes(finding,sources,provider,focus_goal,created_at) VALUES(?,?,?,?,?)")
@@ -39,6 +41,8 @@ export async function writeNightlyReport(env: Env) {
     {role:"system",content:"Write a concise evidence-led nightly report. Separate verified facts from hypotheses. Never invent results."},
     {role:"user",content:"Summarize today's research. Include source links present in notes, uncertainty, failures, progress and best next steps.\n\n"+body}
   ]);
+  const postReportControl = await env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
+  if (!postReportControl || Number(postReportControl.enabled) !== 1) return;
   const day = new Date().toISOString().slice(0,10);
   await env.DB.prepare("INSERT INTO daily_reports(report_date,summary,created_at) VALUES(?,?,?) ON CONFLICT(report_date) DO UPDATE SET summary=excluded.summary,created_at=excluded.created_at")
     .bind(day,result.text,new Date().toISOString()).run();
