@@ -59,7 +59,7 @@ button{border:0;border-radius:14px;padding:15px 18px;font-weight:700;cursor:poin
 <header><div><div class="brand">ATLAS</div><div class="tag">PRIVATE VOICE LINK</div></div><div class="tag">PC-PAIRED</div></header>
 <section id="pair" class="card">
 <h1>Connect your phone</h1><p>Enter the one-time code displayed in ATLAS on your computer. Only one phone can pair with this session.</p>
-<label class="label" for="pairCode">PAIRING CODE</label><input id="pairCode" autocomplete="one-time-code" autocapitalize="characters" maxlength="16" placeholder="Enter code from your PC">
+<label class="label" for="pairCode">PAIRING CODE</label><input id="pairCode" autocomplete="one-time-code" autocapitalize="characters" maxlength="32" placeholder="Enter code from your PC">
 <button class="primary" id="pairButton">Pair this phone</button><div id="pairStatus" class="status" role="status"></div>
 </section>
 <section id="voice" class="card hidden">
@@ -260,14 +260,15 @@ class LimitedThreadingHTTPServer(ThreadingHTTPServer):
             self._request_slots.release()
 
 
-def build_tunnel_command(executable: str, local_port: int, allowed_email: str) -> list[str]:
-    email = (allowed_email or '').strip().lower()
-    parts = email.split('@')
+def build_tunnel_command(executable: str, local_port: int, allowed_email: str = "") -> list[str]:
+    """Create a random-hostname tunnel; ATLAS enforces access with a 128-bit pairing code.
+
+    Cloudflare Protected Quick Tunnel email auth currently has an upstream session bug
+    that can return 401 for POST requests after the page loads. Keep auth at the origin.
+    """
     if not isinstance(local_port, int) or not 1 <= local_port <= 65535:
-        raise ValueError('The local phone server port is invalid.')
-    if len(parts) != 2 or not parts[0] or '.' not in parts[1] or any(ch.isspace() for ch in email):
-        raise ValueError('A valid email address is required for phone-link access verification.')
-    return [str(executable), 'tunnel', '--no-autoupdate', '--url', 'http://127.0.0.1:' + str(local_port), '--allowed-mail', email]
+        raise ValueError("The local phone server port is invalid.")
+    return [str(executable), "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:" + str(local_port)]
 
 class VoiceCompanion:
     """A one-phone, one-session HTTPS voice companion for the Windows desktop app."""
@@ -283,7 +284,7 @@ class VoiceCompanion:
         self.server_thread = None
         self.tunnel = None
         self.url = ""
-        self.pairing_code = secrets.token_hex(8).upper()
+        self.pairing_code = secrets.token_hex(16).upper()
         self.pairing_expires = time.monotonic() + PAIRING_TTL_SECONDS
         self.pair_attempts = 0
         self.pair_locked = False
@@ -304,7 +305,7 @@ class VoiceCompanion:
         local_port = self.server.server_address[1]
         try:
             binary = ensure_cloudflared(self._status)
-            tunnel_command = build_tunnel_command(binary, local_port, self.allowed_email)
+            tunnel_command = build_tunnel_command(binary, local_port)
             creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             failures = []
 
