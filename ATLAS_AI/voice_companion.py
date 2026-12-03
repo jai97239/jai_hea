@@ -271,11 +271,8 @@ def build_tunnel_command(executable: str, local_port: int) -> list[str]:
 class VoiceCompanion:
     """A one-phone, one-session HTTPS voice companion for the Windows desktop app."""
 
-    def __init__(self, agent_callback, status_callback=None, allowed_email: str = ""):
+    def __init__(self, agent_callback, status_callback=None):
         self.agent_callback = agent_callback
-        self.allowed_email = (allowed_email or "").strip().lower()
-        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", self.allowed_email):
-            raise ValueError("Set your email address in ATLAS Settings. Cloudflare will send a one-time access PIN before the phone page opens.")
         self.status_callback = status_callback
         self.transcriber = LocalWhisper()
         self.server = None
