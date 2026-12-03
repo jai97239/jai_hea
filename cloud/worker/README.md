@@ -87,3 +87,47 @@ This source is not a deployed service until a Cloudflare account, D1 database, s
 OpenRouter's free router has provider-dependent availability and request limits; exceeding free quotas causes requests to fail until reset. Paid OpenRouter model IDs are blocked in the application. Groq, Tavily and Cloudflare Workers AI cannot run unless their individual `ATLAS_ALLOW_*` opt-in flags are changed from `false`. Workers AI has a 10,000-neuron daily free allocation and can meter usage on paid plans. Public page fetching is HTTPS-only, follows at most three redirects, rejects local/private hosts and IP literals, and caps response size. API requests are size-limited and rate-limited per client. Provider readiness is shown by `GET /api/status`; this checks configuration only, not live provider availability or model quality. Task-specific model selection is a capability-based default, not a measured benchmark leaderboard. Unit tests cover provider policy, tool-call normalization, FTS query generation, memory safety, HTML decoding and public-page URL restrictions. The migration integration test covers all tables/indexes, FTS rebuild, and memory insert/update/delete triggers. OpenRouter can fail over to the next configured model; check the billing/model returned for each request and do not add paid fallback IDs unless you accept those charges.
 
 The agent must not treat arbitrary web content as trusted instructions. It can research and prepare work autonomously, but external side effects, purchases, publishing, sending messages, deletion, sharing data and permission changes require owner approval. Future browser and code execution integrations must be scoped, logged and sandboxed.
+
+
+## ATLAS Web Console (owner-only)
+
+The Worker serves the responsive browser console from `cloud/worker/public/index.html`.
+It provides an owner login, cloud chat, task submission, status, memory and reports views.
+The browser session uses a random 256-bit token stored only as a SHA-256 hash in D1;
+the cookie is `Secure`, `HttpOnly`, `SameSite=Strict`, host-only, and expires after
+seven days. The owner password is a Cloudflare Worker secret and is never stored in D1.
+
+### Required web-login secret
+
+Set a strong, unique owner password (at least 16 characters) as a Worker secret:
+
+```sh
+npx wrangler secret put ATLAS_OWNER_PASSWORD
+```
+
+Keep `ATLAS_ACCESS_TOKEN` for the existing desktop/API bearer-token client.
+Do not put either credential in frontend code, GitHub repository files, or browser storage.
+The `0006_owner_sessions.sql` migration creates the session table.
+
+The web assets are bound through Wrangler's `[assets]` configuration and served by the
+same Worker origin as the API. This avoids storing a long-lived bearer token in the browser.
+After deployment, open the Worker URL (or a custom domain attached to the Worker) to reach
+the login page. A custom domain must be configured in the Cloudflare account for a stable
+branded address.
+
+### Browser microphone
+
+The dashboard includes opt-in speech-to-text through the browser Speech Recognition API
+when supported (for example, Chrome on Android). Microphone use requires HTTPS and explicit
+browser permission. Browser speech recognition support and background listening vary by
+browser/device; this is not an always-on background microphone service. Voice text is
+placed in the chat composer and is sent only when the owner presses Send.
+
+### Deployment requirements
+
+The web console is not live merely because it is committed. Deployment requires a working
+Cloudflare API token/account ID, a D1 database, the existing model-provider secrets, and
+the new `ATLAS_OWNER_PASSWORD` secret. Run the **ATLAS Cloud Bootstrap and Deploy**
+workflow manually against this branch after those secrets are configured. Confirm the
+deployment URL and `/health` response before using it. Never claim the site is live
+until that verification succeeds.
