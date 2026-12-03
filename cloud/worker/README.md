@@ -76,10 +76,13 @@ After these one-time secrets are saved, merging this PR into `master` triggers t
 - `GET /api/focus` — inspect current focus.
 - `POST /api/focus/pause` — pause continuous research.
 - `GET /api/reports` — fetch nightly reports.
+- `GET /api/control` — inspect owner-controlled system state.
+- `POST /api/control/emergency-stop` — owner emergency stop; blocks agent work and scheduled jobs.
+- `POST /api/control/resume` — owner-only explicit resume.
 - `POST /api/tasks` — launch a durable background workflow (returns an explicit error when the Workflow binding is unavailable).
 - `GET /api/tasks/:id` — inspect task status/result.
 
-All API calls except `/health` require `Authorization: Bearer <ATLAS_ACCESS_TOKEN>`.
+The desktop/API client uses `Authorization: Bearer <ATLAS_ACCESS_TOKEN>`. The browser console uses a same-origin, host-only, `Secure` and `HttpOnly` session cookie after owner-password login; no bearer token is stored in browser JavaScript.
 
 ## Important boundaries
 This source is not a deployed service until a Cloudflare account, D1 database, secrets and Worker deployment are configured and verified. Continuous research runs up to five claimed cycles per day and isolates research notes by focus goal. It requires at least one configured model provider. DuckDuckGo HTML is the default keyless search route. Tavily is optional, off by default, and only called after `ATLAS_ALLOW_TAVILY_FREE=true`. Free quotas and model availability are finite and can change; retries and fallback cannot promise 24/7 availability. Memory and research notes improve ATLAS's context and process, but do not retrain the underlying foundation models.
