@@ -131,3 +131,35 @@ the new `ATLAS_OWNER_PASSWORD` secret. Run the **ATLAS Cloud Bootstrap and Deplo
 workflow manually against this branch after those secrets are configured. Confirm the
 deployment URL and `/health` response before using it. Never claim the site is live
 until that verification succeeds.
+
+## Owner emergency stop and authority boundary
+
+Migration `0007_owner_emergency_stop.sql` creates the single-row `system_control`
+state. The owner-only dashboard exposes **Emergency stop** and **Resume ATLAS**.
+When stopped, authenticated API requests that start agent work are rejected with
+HTTP 423; continuous research and nightly reporting return without running; queued
+and running task rows are marked paused; durable workflows recheck the control state
+before execution and the agent rechecks between model/tool rounds. If the control
+record is missing, execution fails closed.
+
+The emergency stop is a logical application-level kill switch, not a physical
+termination of the Cloudflare account or an instantaneous cancellation of a model
+request already in flight. A provider request already executing may finish before
+the next control check. For an out-of-band infrastructure stop, the owner must use
+the Cloudflare dashboard to disable/delete the Worker or revoke its deployment/API
+credentials. Keep Cloudflare and GitHub account recovery under owner control.
+
+ATLAS's current cloud tool set is deliberately narrow: public web search, safe
+public HTTPS page reading and saving non-sensitive memory. The model is explicitly
+instructed not to spend, create accounts, accept terms, send messages, publish,
+delete data, share private information, change permissions, move infrastructure,
+or weaken its own controls. Those require a future owner approval queue and audited
+integrations. It cannot currently operate arbitrary websites or run arbitrary code
+inside this Worker. Those capabilities must be added as isolated, permission-scoped
+services—not by giving the model unrestricted Worker or cloud-account credentials.
+
+The current dashboard's emergency control is visible after owner login. Login uses
+a single owner password; use a long random password and enable MFA on both GitHub
+and Cloudflare. The repository should be made private before storing project-specific
+business logic or expanding connected integrations. The code repository is currently
+public; do not commit secrets or personal data.
