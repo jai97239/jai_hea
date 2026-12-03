@@ -300,13 +300,13 @@ export class AtlasTaskWorkflow extends WorkflowEntrypoint<Env, { taskId: string;
   async run(event: WorkflowEvent<{ taskId: string; goal: string }>, step: WorkflowStep) {
     const { taskId, goal } = event.payload;
     const enabled = await this.env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
-    if (enabled && Number(enabled.enabled) !== 1) {
+    if (!enabled || Number(enabled.enabled) !== 1) {
       await this.env.DB.prepare("UPDATE tasks SET status='paused',error='Owner emergency stop is active',updated_at=? WHERE id=?").bind(new Date().toISOString(),taskId).run();
       return;
     }
     await step.do("mark-running", async () => {
       const state = await this.env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
-      if (state && Number(state.enabled) !== 1) throw new Error("OWNER_EMERGENCY_STOP");
+      if (!state || Number(state.enabled) !== 1) throw new Error("OWNER_EMERGENCY_STOP");
       await this.env.DB.prepare("UPDATE tasks SET status=?, updated_at=? WHERE id=?").bind("running",new Date().toISOString(),taskId).run();
     });
     try {
