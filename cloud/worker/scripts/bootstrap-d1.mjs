@@ -19,8 +19,19 @@ async function cloudflareRequest(url, options = {}) {
   const response = await fetch(url, { ...options, headers: { ...headers, ...(options.headers || {}) } });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || payload.success === false) {
-    const message = (payload.errors || []).map(x => x.message).join("; ") || `Cloudflare API HTTP ${response.status}`;
-    throw new Error(message);
+    const errors = Array.isArray(payload.errors) ? payload.errors : [];
+    const details = errors.map(error => {
+      const code = error?.code != null ? `[Cloudflare ${error.code}]` : "";
+      return [code, error?.message].filter(Boolean).join(" ");
+    }).filter(Boolean).join("; ");
+    const message = details || `Cloudflare API HTTP ${response.status}`;
+    if (response.status === 401 || errors.some(error => [10000, 10001].includes(Number(error?.code)))) {
+      throw new Error(`Cloudflare rejected CLOUDFLARE_API_TOKEN (HTTP ${response.status}): ${message}. Check that this is the newly generated, unexpired token copied in full, and that CLOUDFLARE_ACCOUNT_ID belongs to the same Cloudflare account.`);
+    }
+    if (response.status === 403 || errors.some(error => [1002, 1003, 1004].includes(Number(error?.code)))) {
+      throw new Error(`Cloudflare denied the D1 operation (HTTP ${response.status}): ${message}. The token needs D1 Admin access at the target account scope to create/list the database.`);
+    }
+    throw new Error(`Cloudflare API request failed (HTTP ${response.status}): ${message}`);
   }
   return payload;
 }
