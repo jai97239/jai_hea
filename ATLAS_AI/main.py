@@ -519,9 +519,6 @@ class AtlasRemote:
         self.refresh_status_cards()
 
         def work():
-            access_email = keyring.get_password(SERVICE, "voice_access_email") or ""
-            if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", access_email.strip()):
-                raise RuntimeError("Set your email under Settings → Phone-link access email first. Cloudflare sends a one-time PIN to that inbox before the phone page opens.")
             companion = VoiceCompanion(
                 self.send_voice_text,
                 lambda message: self.events.put(("voice_status", message)),
