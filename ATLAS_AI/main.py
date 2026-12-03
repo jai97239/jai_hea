@@ -323,7 +323,7 @@ class AtlasRemote:
         note = tk.Frame(p, bg="#102334", highlightthickness=1, highlightbackground=BORDER)
         note.pack(fill="x", pady=(16, 0))
         self._label(note, "PRIVACY NOTE", 7, CYAN, "bold").pack(anchor="w", padx=11, pady=(10, 4))
-        self._label(note, "Email one-time PIN plus a second pairing code protect the temporary HTTPS phone link. Stop the session to revoke access.", 8, MUTED, wraplength=220, justify="left").pack(anchor="w", padx=11, pady=(0, 10))
+        self._label(note, "A random private link plus a 128-bit one-time pairing code protect the phone session. Stop the session to revoke access.", 8, MUTED, wraplength=220, justify="left").pack(anchor="w", padx=11, pady=(0, 10))
 
     def _draw_core(self):
         if not hasattr(self, "core_canvas"):
@@ -525,7 +525,6 @@ class AtlasRemote:
             companion = VoiceCompanion(
                 self.send_voice_text,
                 lambda message: self.events.put(("voice_status", message)),
-                allowed_email=access_email
             )
             self.voice_companion = companion
             self.voice_state = "STARTING"
@@ -602,8 +601,7 @@ class AtlasRemote:
         self._label(window, code, 22, TEXT, "bold").pack(anchor="w", padx=24)
         self._label(
             window,
-            "Cloudflare first sends a one-time PIN to your allowed email address. "
-            "After email verification, enter this code to pair one phone. "
+            "This 128-bit one-time code pairs one phone to this session. "
             "The code expires in 10 minutes. Stop the session to revoke access.",
             8, MUTED, wraplength=510, justify="left"
         ).pack(anchor="w", padx=24, pady=(10, 14))
@@ -783,12 +781,6 @@ class AtlasRemote:
         endpoint_entry = tk.Entry(window, textvariable=endpoint, bg=PANEL_2, fg=TEXT, insertbackground=CYAN, relief="flat", font=("Segoe UI", 10))
         endpoint_entry.pack(fill="x", padx=22, ipady=10)
 
-        self._label(window, "PHONE-LINK ACCESS EMAIL", 8, TEXT, "bold").pack(anchor="w", padx=22, pady=(16, 5))
-        access_email = tk.StringVar(value=keyring.get_password(SERVICE, "voice_access_email") or "")
-        email_entry = tk.Entry(window, textvariable=access_email, bg=PANEL_2, fg=TEXT, insertbackground=CYAN, relief="flat", font=("Segoe UI", 10))
-        email_entry.pack(fill="x", padx=22, ipady=9)
-        self._label(window, "Cloudflare will send a one-time PIN here before anyone can open your phone page.", 8, MUTED).pack(anchor="w", padx=22, pady=(4, 0))
-
         self._label(window, "PRIVATE ATLAS ACCESS TOKEN", 8, TEXT, "bold").pack(anchor="w", padx=22, pady=(14, 5))
         token = tk.StringVar()
         token_entry = tk.Entry(window, textvariable=token, show="•", bg=PANEL_2, fg=TEXT, insertbackground=CYAN, relief="flat", font=("Segoe UI", 10))
@@ -809,7 +801,6 @@ class AtlasRemote:
                 return
             self.endpoint = value
             keyring.set_password(SERVICE, "endpoint", value)
-            keyring.set_password(SERVICE, "voice_access_email", email_value)
             if token.get().strip():
                 keyring.set_password(SERVICE, "access_token", token.get().strip())
             self.cloud_state = "NOT CHECKED" if value else "NOT CONFIGURED"
