@@ -42,7 +42,7 @@ class VoiceCompanionSecurityTests(unittest.TestCase):
             self.status_messages.append,
             allowed_email="owner@example.com",
         )
-        self.companion.pairing_code = "A1B2C3D4E5F60708"
+        self.companion.pairing_code = "A1B2C3D4E5F60708A1B2C3D4E5F60708"
         self.companion.pairing_expires = time.monotonic() + 60
         self.companion.transcriber = FakeTranscriber()
         self.server = LimitedThreadingHTTPServer(("127.0.0.1", 0), self.companion._handler_type())
@@ -116,19 +116,17 @@ class VoiceCompanionSecurityTests(unittest.TestCase):
         self.assertIsNone(TUNNEL_RE.search("https://example.com"))
         self.assertIsNone(TUNNEL_RE.search("http://quiet-otter.trycloudflare.com"))
 
-    def test_tunnel_command_enforces_email_gate(self):
-        command = build_tunnel_command("cloudflared.exe", 43125, "Owner@Example.com")
-        self.assertEqual(command[-2:], ["--allowed-mail", "owner@example.com"])
+    def test_tunnel_command_uses_random_private_link_without_flaky_cloudflare_email_gate(self):
+        command = build_tunnel_command("cloudflared.exe", 43125)
         self.assertIn("http://127.0.0.1:43125", command)
+        self.assertNotIn("--allowed-mail", command)
         with self.assertRaises(ValueError):
-            build_tunnel_command("cloudflared.exe", 0, "owner@example.com")
-        with self.assertRaises(ValueError):
-            build_tunnel_command("cloudflared.exe", 43125, "")
+            build_tunnel_command("cloudflared.exe", 0)
 
-    def test_voice_companion_requires_a_valid_access_email(self):
-        with self.assertRaises(ValueError):
-            VoiceCompanion(lambda message: {"answer": message}, allowed_email="not-an-email")
-        VoiceCompanion(lambda message: {"answer": message}, allowed_email="owner@example.com")
+    def test_voice_companion_uses_app_level_pairing_without_email_gate_dependency(self):
+        companion = VoiceCompanion(lambda message: {"answer": message})
+        self.assertEqual(len(companion.pairing_code), 32)
+        self.assertRegex(companion.pairing_code, r"^[A-F0-9]{32}$")
 
     def test_pairing_issues_secure_cookie_and_authenticates_phone(self):
         cookie = self.pair_phone()
