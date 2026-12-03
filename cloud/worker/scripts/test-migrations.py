@@ -15,6 +15,8 @@ def apply_migrations(db: sqlite3.Connection) -> None:
         "0003_request_limits.sql",
         "0004_research_focus_isolation.sql",
         "0005_memory_full_text_search.sql",
+        "0006_owner_sessions.sql",
+        "0007_owner_emergency_stop.sql",
     ]
     for name in names:
         sql = (MIGRATIONS / name).read_text(encoding="utf-8")
@@ -75,9 +77,23 @@ def main() -> None:
     assert not search('"architecture"'), "Delete trigger left removed memory indexed"
     print("PASS FTS5 delete trigger")
 
+
+    # Apply owner-only browser sessions and emergency-stop controls.
+    for name in ["0006_owner_sessions.sql", "0007_owner_emergency_stop.sql"]:
+        db.executescript((MIGRATIONS / name).read_text(encoding="utf-8"))
+        print(f"PASS migration {name}")
+    control = db.execute("SELECT enabled,changed_by FROM system_control WHERE id=1").fetchone()
+    assert control == (1, "migration"), "Emergency stop must default to enabled with an explicit initial state"
+    db.execute("UPDATE system_control SET enabled=0,changed_by='owner' WHERE id=1")
+    assert db.execute("SELECT enabled FROM system_control WHERE id=1").fetchone()[0] == 0
+    db.execute("UPDATE system_control SET enabled=1,changed_by='owner' WHERE id=1")
+    assert db.execute("SELECT enabled FROM system_control WHERE id=1").fetchone()[0] == 1
+    assert db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+    print("PASS owner session table and emergency-stop state transitions")
+
     # Confirm all schema objects are present and FTS can rank multiple matches.
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')")}
-    assert {"memories", "memories_fts", "focus_sessions", "research_notes", "request_limits", "daily_reports"} <= tables
+    assert {"memories", "memories_fts", "focus_sessions", "research_notes", "request_limits", "daily_reports", "sessions", "system_control"} <= tables
     print("PASS complete ATLAS schema migration")
 
     db.close()
