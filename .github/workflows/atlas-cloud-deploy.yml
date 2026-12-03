@@ -1,0 +1,78 @@
+name: ATLAS Cloud Bootstrap and Deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - "cloud/worker/**"
+      - ".github/workflows/atlas-cloud-deploy.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-cloud-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloud/worker
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ATLAS_ACCESS_TOKEN: ${{ secrets.ATLAS_ACCESS_TOKEN }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: cloud/worker/package.json
+      - name: Validate one-time credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$CLOUDFLARE_API_TOKEN" ]] || { echo "Missing GitHub secret: CLOUDFLARE_API_TOKEN"; exit 1; }
+          [[ -n "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "Missing GitHub secret: CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          [[ -n "$ATLAS_ACCESS_TOKEN" ]] || { echo "Missing GitHub secret: ATLAS_ACCESS_TOKEN"; exit 1; }
+          [[ -n "$OPENROUTER_API_KEY" ]] || { echo "Missing GitHub secret: OPENROUTER_API_KEY (create it on the free tier)"; exit 1; }
+      - run: npm install
+      - run: npx wrangler types
+      - run: npm run typecheck
+      - run: npm test
+      - name: Create or reuse free D1 database
+        run: node scripts/bootstrap-d1.mjs
+      - name: Apply all database migrations
+        run: npx wrangler d1 migrations apply atlas-memory --remote --yes
+      - name: Create or update the Worker and Workflow
+        run: npx wrangler deploy
+      - name: Store Worker secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          put_secret() {
+            local name="$1"
+            local value="$2"
+            if [[ -n "$value" ]]; then
+              printf '%s' "$value" | npx wrangler secret put "$name"
+            fi
+          }
+          put_secret ATLAS_ACCESS_TOKEN "$ATLAS_ACCESS_TOKEN"
+          put_secret OPENROUTER_API_KEY "$OPENROUTER_API_KEY"
+          put_secret GROQ_API_KEY "$GROQ_API_KEY"
+          put_secret TAVILY_API_KEY "$TAVILY_API_KEY"
+      - name: Confirm final Worker deployment
+        run: npx wrangler deploy
+      - name: Report deployment URL
+        shell: bash
+        run: |
+          echo "Worker: atlas-cloud-core"
+          echo "The wrangler deploy output above contains the workers.dev URL."
+          echo "Health endpoint: append /health to that URL."

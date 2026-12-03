@@ -1,0 +1,42 @@
+name = "atlas-cloud-core"
+main = "src/index.ts"
+compatibility_date = "2026-11-15"
+compatibility_flags = ["nodejs_compat"]
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "atlas-memory"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[vars]
+ALLOWED_ORIGIN = ""
+OPENROUTER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+OPENROUTER_CODING_MODEL = "recursive/flint-v1.0:free"
+OPENROUTER_RESEARCH_MODEL = "baidu/ernie-5.5-flash-preview:free"
+OPENROUTER_FALLBACK_MODELS = "nvidia/nemotron-3-ultra-550b-a55b:free,baidu/ernie-5.5-flash-preview:free"
+GROQ_MODEL = "openai/gpt-oss-20b"
+WORKERS_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+ATLAS_ALLOW_WORKERS_AI = "false"
+ATLAS_ALLOW_GROQ_FREE = "false"
+ATLAS_ALLOW_TAVILY_FREE = "false"
+# Optional: task-specific OpenRouter model IDs and ordered model fallbacks.
+# IMPORTANT: ATLAS accepts only openrouter/free or model IDs ending in :free.
+# Every configured model and fallback must end in :free. These current routes
+# prioritise reasoning (Nemotron), coding (Flint) and research (ERNIE).
+
+# Add secrets with: npx wrangler secret put ATLAS_ACCESS_TOKEN
+# npx wrangler secret put OPENROUTER_API_KEY
+# npx wrangler secret put GROQ_API_KEY
+# npx wrangler secret put TAVILY_API_KEY
+
+[[workflows]]
+name = "atlas-task-workflow"
+binding = "ATLAS_TASKS"
+class_name = "AtlasTaskWorkflow"
+
+[triggers]
+crons = ["30 3,9,14 * * *", "30 16 * * *"]
