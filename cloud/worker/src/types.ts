@@ -1,7 +1,9 @@
 export interface Env {
   DB: D1Database;
+  ASSETS?: Fetcher;
   AI?: Ai;
   ATLAS_ACCESS_TOKEN: string;
+  ATLAS_OWNER_PASSWORD?: string;
   ALLOWED_ORIGIN?: string;
   OPENROUTER_API_KEY?: string;
   GROQ_API_KEY?: string;
