@@ -92,7 +92,7 @@ async function saveMessage(env: Env, id: string, role: string, content: string) 
 }
 async function systemEnabled(env: Env): Promise<boolean> {
   const row = await env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
-  return row ? Number(row.enabled) === 1 : true;
+  return !!row && Number(row.enabled) === 1;
 }
 
 import { runResearchCycle, writeNightlyReport } from "./continuous";
@@ -167,7 +167,7 @@ export default {
     try {
       if (url.pathname === "/api/control" && req.method === "GET") {
         const row = await env.DB.prepare("SELECT enabled,changed_at,changed_by,reason FROM system_control WHERE id=1").first();
-        return cors(req,env,json({enabled:row ? Number(row.enabled) === 1 : true,changed_at:row?.changed_at || null,changed_by:row?.changed_by || "system",reason:row?.reason || "",owner_only:true}));
+        return cors(req,env,json({enabled:!!row && Number(row.enabled) === 1,changed_at:row?.changed_at || null,changed_by:row?.changed_by || "system",reason:row?.reason || "",owner_only:true}));
       }
       if (url.pathname === "/api/control/emergency-stop" && req.method === "POST") {
         const body = req.body ? await readJson(req,4096) : {};
@@ -187,13 +187,14 @@ export default {
           env.DB.prepare("UPDATE system_control SET enabled=1,changed_at=?,changed_by='owner',reason='Resumed by owner' WHERE id=1").bind(now),
           env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES('owner_resume','Owner explicitly resumed ATLAS',?)").bind(now)
         ]);
-        return cors(req,env,json({enabled:true,resumed:true,changed_at:now,notice:"ATLAS is enabled. Paused tasks are not automatically restarted; create or resume them explicitly."}));
+        return cors(req,env,json({enabled:true,resumed:true,changed_at:now,notice:"ATLAS is enabled. Paused tasks are not automatically restarted; submit them again after reviewing their status."}));
       }
       if (!(await systemEnabled(env)) && !(
         (url.pathname === "/api/status" && req.method === "GET") ||
         (url.pathname === "/api/control" && req.method === "GET") ||
         (url.pathname === "/api/auth/session" && req.method === "GET") ||
-        (url.pathname === "/api/logout" && req.method === "POST")
+        (url.pathname === "/api/logout" && req.method === "POST") ||
+        (url.pathname.startsWith("/api/tasks/") && req.method === "GET")
       )) {
         return cors(req,env,json({error:"ATLAS is stopped by the owner. Resume it from the control panel to run tasks.",code:"OWNER_EMERGENCY_STOP"},423));
       }
@@ -222,7 +223,7 @@ export default {
       if (url.pathname === "/api/status" && req.method === "GET") {
         const focus = await env.DB.prepare("SELECT goal,active,started_at,updated_at,next_run_at FROM focus_sessions WHERE id=1").first();
         const control = await env.DB.prepare("SELECT enabled,changed_at,reason FROM system_control WHERE id=1").first<{enabled:number;changed_at:string;reason:string}>();
-        return cors(req,env,json({ok:true,service:"ATLAS Cloud Core",control:{enabled:control ? Number(control.enabled)===1 : true,changed_at:control?.changed_at || null,reason:control?.reason || ""},providers:{workers_ai:env.ATLAS_ALLOW_WORKERS_AI === "true" && !!env.AI,openrouter:!!env.OPENROUTER_API_KEY,groq:env.ATLAS_ALLOW_GROQ_FREE === "true" && !!env.GROQ_API_KEY,tavily:env.ATLAS_ALLOW_TAVILY_FREE === "true" && !!env.TAVILY_API_KEY,duckduckgo_fallback:true,durable_workflows:!!env.ATLAS_TASKS},models:{general:env.OPENROUTER_MODEL || "openrouter/free",coding:env.OPENROUTER_CODING_MODEL || env.OPENROUTER_MODEL || "openrouter/free",research:env.OPENROUTER_RESEARCH_MODEL || env.OPENROUTER_MODEL || "openrouter/free",groq:env.GROQ_MODEL || "openai/gpt-oss-20b",workers_ai:env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it"},focus:focus || {active:false},free_policy:{openrouter_paid_models_blocked:true,optional_providers_opt_in_required:true,workers_ai_opt_in:env.ATLAS_ALLOW_WORKERS_AI === "true",groq_opt_in:env.ATLAS_ALLOW_GROQ_FREE === "true",tavily_opt_in:env.ATLAS_ALLOW_TAVILY_FREE === "true",research_schedule:"three cycles at 09:00, 15:00 and 20:00 IST plus 22:00 IST report"},checked_at:new Date().toISOString()}));
+        return cors(req,env,json({ok:true,service:"ATLAS Cloud Core",control:{enabled:!!control && Number(control.enabled)===1,changed_at:control?.changed_at || null,reason:control?.reason || ""},providers:{workers_ai:env.ATLAS_ALLOW_WORKERS_AI === "true" && !!env.AI,openrouter:!!env.OPENROUTER_API_KEY,groq:env.ATLAS_ALLOW_GROQ_FREE === "true" && !!env.GROQ_API_KEY,tavily:env.ATLAS_ALLOW_TAVILY_FREE === "true" && !!env.TAVILY_API_KEY,duckduckgo_fallback:true,durable_workflows:!!env.ATLAS_TASKS},models:{general:env.OPENROUTER_MODEL || "openrouter/free",coding:env.OPENROUTER_CODING_MODEL || env.OPENROUTER_MODEL || "openrouter/free",research:env.OPENROUTER_RESEARCH_MODEL || env.OPENROUTER_MODEL || "openrouter/free",groq:env.GROQ_MODEL || "openai/gpt-oss-20b",workers_ai:env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it"},focus:focus || {active:false},free_policy:{openrouter_paid_models_blocked:true,optional_providers_opt_in_required:true,workers_ai_opt_in:env.ATLAS_ALLOW_WORKERS_AI === "true",groq_opt_in:env.ATLAS_ALLOW_GROQ_FREE === "true",tavily_opt_in:env.ATLAS_ALLOW_TAVILY_FREE === "true",research_schedule:"three cycles at 09:00, 15:00 and 20:00 IST plus 22:00 IST report"},checked_at:new Date().toISOString()}));
       }
       if (url.pathname === "/api/memory" && req.method === "GET") {
         const rows = await env.DB.prepare("SELECT id,kind,content,source,created_at FROM memories ORDER BY created_at DESC LIMIT 100").all();
