@@ -323,7 +323,7 @@ class AtlasRemote:
         note = tk.Frame(p, bg="#102334", highlightthickness=1, highlightbackground=BORDER)
         note.pack(fill="x", pady=(16, 0))
         self._label(note, "PRIVACY NOTE", 7, CYAN, "bold").pack(anchor="w", padx=11, pady=(10, 4))
-        self._label(note, "Email one-time PIN plus a second pairing code protect the temporary HTTPS phone link. Stop the session to revoke access.", 8, MUTED, wraplength=220, justify="left").pack(anchor="w", padx=11, pady=(0, 10))
+        self._label(note, "A 128-bit one-time pairing code and secure session cookie protect the temporary HTTPS phone link. Keep the code private and stop the session when finished.", 8, MUTED, wraplength=220, justify="left").pack(anchor="w", padx=11, pady=(0, 10))
 
     def _draw_core(self):
         if not hasattr(self, "core_canvas"):
@@ -783,7 +783,7 @@ class AtlasRemote:
         token = tk.StringVar()
         token_entry = tk.Entry(window, textvariable=token, show="•", bg=PANEL_2, fg=TEXT, insertbackground=CYAN, relief="flat", font=("Segoe UI", 10))
         token_entry.pack(fill="x", padx=22, ipady=10)
-        self._label(window, "The private token is stored in Windows Credential Manager and is never written to the project.", 8, MUTED, wraplength=550, justify="left").pack(anchor="w", padx=22, pady=(8, 12))
+        self._label(window, "The private token is stored in Windows Credential Manager and is never written to the project. Phone pairing uses a separate one-time code.", 8, MUTED, wraplength=550, justify="left").pack(anchor="w", padx=22, pady=(8, 12))
 
         def save():
             value = endpoint.get().strip().rstrip("/")
