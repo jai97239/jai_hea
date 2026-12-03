@@ -1,7 +1,7 @@
 name: ATLAS Cloud Type Check
 on:
   push:
-    branches: [atlas-cloud-core]
+    branches: [atlas-cloud-core, atlas-release-validation]
     paths:
       - "cloud/worker/**"
       - ".github/workflows/atlas-cloud-check.yml"
