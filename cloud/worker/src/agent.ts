@@ -436,7 +436,7 @@ async function recall(env: Env, query: string): Promise<Array<{ content: string;
 
 async function assertOwnerEnabled(env: Env): Promise<void> {
   const row = await env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
-  if (row && Number(row.enabled) !== 1) throw new Error("OWNER_EMERGENCY_STOP");
+  if (!row || Number(row.enabled) !== 1) throw new Error("OWNER_EMERGENCY_STOP");
 }
 
 export async function runAgent(env: Env, userText: string, conversationId: string): Promise<{
@@ -474,6 +474,7 @@ export async function runAgent(env: Env, userText: string, conversationId: strin
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     await assertOwnerEnabled(env);
     const reply = await callModel(env, messages, task);
+    await assertOwnerEnabled(env);
     provider = reply.provider;
     model = reply.model;
     steps++;
