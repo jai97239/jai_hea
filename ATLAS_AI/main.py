@@ -598,9 +598,9 @@ class AtlasRemote:
         self._label(window, code, 22, TEXT, "bold").pack(anchor="w", padx=24)
         self._label(
             window,
-            "Cloudflare first sends a one-time PIN to your allowed email address. "
-            "After email verification, enter this code to pair one phone. "
-            "The code expires in 10 minutes. Stop the session to revoke access.",
+            "Enter this 32-character code to pair one phone. "
+            "It expires in 10 minutes and locks after five incorrect attempts. "
+            "Keep the temporary link private; stop the session to revoke access.",
             8, MUTED, wraplength=510, justify="left"
         ).pack(anchor="w", padx=24, pady=(10, 14))
 
