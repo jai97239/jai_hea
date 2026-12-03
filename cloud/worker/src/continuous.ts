@@ -2,6 +2,8 @@ import { runAgent, runModel } from "./agent";
 import type { Env } from "./types";
 
 export async function runResearchCycle(env: Env) {
+  const control = await env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
+  if (control && Number(control.enabled) !== 1) return;
   // Atomically claim this scheduled slot. Duplicate Cron deliveries cannot run two
   // research cycles for the same focus at once. A four-hour minimum interval preserves
   // most free-model request capacity for interactive sessions.
@@ -27,6 +29,8 @@ export async function runResearchCycle(env: Env) {
 }
 
 export async function writeNightlyReport(env: Env) {
+  const control = await env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
+  if (control && Number(control.enabled) !== 1) return;
   const notes = await env.DB.prepare("SELECT finding,sources,provider,created_at FROM research_notes WHERE created_at >= ? ORDER BY id ASC")
     .bind(new Date(Date.now()-24*60*60*1000).toISOString()).all<{finding:string;sources:string;provider:string;created_at:string}>();
   if (!notes.results?.length) return;
