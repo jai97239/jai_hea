@@ -16,14 +16,35 @@ function cors(req: Request, env: Env, response: Response) {
   }
   return new Response(response.body, { status: response.status, headers });
 }
+function cookieValue(req: Request, name: string): string {
+  const cookie = req.headers.get("Cookie") || "";
+  for (const part of cookie.split(";")) {
+    const index = part.indexOf("=");
+    if (index > 0 && part.slice(0,index).trim() === name) return part.slice(index+1).trim();
+  }
+  return "";
+}
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2,"0")).join("");
+}
+function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let i=0;i<a.length;i++) difference |= a[i] ^ b[i];
+  return difference === 0;
+}
 async function authorized(req: Request, env: Env) {
   const expected = new TextEncoder().encode(env.ATLAS_ACCESS_TOKEN || "");
   const header = req.headers.get("Authorization") || "";
   const supplied = new TextEncoder().encode(header.startsWith("Bearer ") ? header.slice(7) : "");
-  if (!expected.length || supplied.length !== expected.length) return false;
-  let difference = 0;
-  for (let i = 0; i < expected.length; i++) difference |= expected[i] ^ supplied[i];
-  return difference === 0;
+  if (expected.length && constantTimeEqual(expected,supplied)) return true;
+  const token = cookieValue(req,"__Host-atlas_session");
+  if (!token || token.length < 40 || token.length > 100) return false;
+  const tokenHash = await sha256Hex(token);
+  const session = await env.DB.prepare("SELECT token_hash FROM sessions WHERE token_hash=? AND expires_at>?")
+    .bind(tokenHash,new Date().toISOString()).first();
+  return !!session;
 }
 class RequestError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -60,7 +81,7 @@ async function enforceRateLimit(req: Request, env: Env, path: string): Promise<b
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
   const clientKey = Array.from(new Uint8Array(digest).slice(0, 16)).map(x => x.toString(16).padStart(2, "0")).join("");
   const bucket = Math.floor(Date.now() / 60000);
-  const limit = path === "/api/agent" ? 12 : path === "/api/tasks" ? 8 : 60;
+  const limit = path === "/api/login" ? 5 : path === "/api/agent" ? 12 : path === "/api/tasks" ? 8 : 60;
   const row = await env.DB.prepare("INSERT INTO request_limits(client_key,bucket,count) VALUES(?,?,1) ON CONFLICT(client_key,bucket) DO UPDATE SET count=count+1 RETURNING count")
     .bind(clientKey, bucket).first<{ count: number }>();
   return Number(row?.count || 0) <= limit;
@@ -99,9 +120,54 @@ export default {
     if (req.method === "OPTIONS") return cors(req,env,new Response(null,{status:204}));
     const url = new URL(req.url);
     if (url.pathname === "/health" && req.method === "GET") return cors(req,env,json({ok:true,service:"ATLAS Cloud Core",time:new Date().toISOString()}));
+    if (!url.pathname.startsWith("/api/")) {
+      return env.ASSETS ? env.ASSETS.fetch(req) : json({error:"Web assets are not configured"},503);
+    }
+    if (url.pathname === "/api/login" && req.method === "POST") {
+      try {
+        if (req.headers.get("Origin") !== url.origin) return cors(req,env,json({error:"Request origin rejected"},403));
+        if (!(req.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) return cors(req,env,json({error:"JSON content type required"},415));
+        if (!(await enforceRateLimit(req,env,url.pathname))) return cors(req,env,json({error:"Too many login attempts. Try again in a minute."},429));
+        if (!env.ATLAS_OWNER_PASSWORD || env.ATLAS_OWNER_PASSWORD.length < 16) return cors(req,env,json({error:"Owner login is not configured. Set ATLAS_OWNER_PASSWORD in Cloudflare secrets."},503));
+        const body = await readJson(req,4096) as {password?:unknown};
+        const password = typeof body.password === "string" ? body.password : "";
+        if (!password || password.length > 256) return cors(req,env,json({error:"Invalid password"},401));
+        const suppliedHash = new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(password)));
+        const expectedHash = new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.ATLAS_OWNER_PASSWORD)));
+        if (!constantTimeEqual(suppliedHash,expectedHash)) return cors(req,env,json({error:"Incorrect password"},401));
+        const random = crypto.getRandomValues(new Uint8Array(32));
+        const token = Array.from(random).map(x=>x.toString(16).padStart(2,"0")).join("");
+        const tokenHash = await sha256Hex(token);
+        const now = new Date();
+        const expires = new Date(now.getTime()+7*24*60*60*1000).toISOString();
+        await env.DB.prepare("INSERT INTO sessions(token_hash,created_at,expires_at,last_seen_at) VALUES(?,?,?,?)")
+          .bind(tokenHash,now.toISOString(),expires,now.toISOString()).run();
+        await env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(now.toISOString()).run();
+        const response = json({authenticated:true,expires_at:expires});
+        response.headers.append("Set-Cookie","__Host-atlas_session="+token+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=604800");
+        return cors(req,env,response);
+      } catch (error) {
+        if (error instanceof RequestError) return cors(req,env,json({error:error.message},error.status));
+        console.error("ATLAS login failed",error);
+        return cors(req,env,json({error:"Login service unavailable"},500));
+      }
+    }
     if (!(await authorized(req,env))) return cors(req,env,json({error:"Unauthorized"},401));
+    const sessionToken = cookieValue(req,"__Host-atlas_session");
+    if (sessionToken && req.method !== "GET" && req.method !== "HEAD" && req.headers.get("Origin") !== url.origin) {
+      return cors(req,env,json({error:"Request origin rejected"},403));
+    }
     if (!(await enforceRateLimit(req,env,url.pathname))) return cors(req,env,json({error:"Rate limit exceeded. Try again in a minute."},429));
     try {
+      if (url.pathname === "/api/auth/session" && req.method === "GET") {
+        return cors(req,env,json({authenticated:true}));
+      }
+      if (url.pathname === "/api/logout" && req.method === "POST") {
+        if (sessionToken) await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await sha256Hex(sessionToken)).run();
+        const response = json({logged_out:true});
+        response.headers.append("Set-Cookie","__Host-atlas_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0");
+        return cors(req,env,response);
+      }
       if (url.pathname === "/api/agent" && req.method === "POST") {
         const body = await readJson(req,65536) as {message?:unknown;conversation_id?:unknown};
         const message = typeof body.message === "string" ? body.message.trim() : "";
