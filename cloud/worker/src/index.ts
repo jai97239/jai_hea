@@ -472,8 +472,23 @@ export default {
       return cors(req,env,json({error:"Not found"},404));
     } catch (e) {
       if (e instanceof RequestError) return cors(req,env,json({error:e.message},e.status));
-      console.error("ATLAS request failed",e);
-      return cors(req,env,json({error:"Internal server error"},500));
+      const requestId = crypto.randomUUID();
+      const errorName = e instanceof Error ? e.name : "UnknownError";
+      const errorMessage = e instanceof Error ? e.message : String(e);
+      // Keep detailed diagnostics in Cloudflare logs; never return provider or database internals to the browser.
+      console.error("ATLAS request failed", JSON.stringify({
+        request_id: requestId,
+        path: url.pathname,
+        method: req.method,
+        error_name: errorName,
+        error_message: errorMessage.slice(0, 1200)
+      }));
+      return cors(req,env,json({
+        error:"ATLAS could not complete this request.",
+        code:"ATLAS_REQUEST_FAILED",
+        request_id:requestId,
+        retryable:/timeout|temporar|rate.?limit|overload|unavailable|fetch failed/i.test(errorMessage)
+      },500));
     }
   }
 };
