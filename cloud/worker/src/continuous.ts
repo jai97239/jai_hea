@@ -25,6 +25,9 @@ export async function runResearchCycle(env: Env) {
     if (!selfRun) return;
     goal = selfDevelopmentGoal;
   }
+  const cycleKind = goal === selfDevelopmentGoal ? "self_development" : "owner_research";
+  await env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES(?,?,?)")
+    .bind("research_cycle_started", JSON.stringify({kind:cycleKind,goal:goal.slice(0,500)}), new Date().toISOString()).run();
   const notes = await env.DB.prepare("SELECT finding FROM research_notes WHERE focus_goal=? ORDER BY id DESC LIMIT 12")
     .bind(goal).all<{finding:string}>();
   const previous = (notes.results || []).reverse().map(x => x.finding).join("\n\n").slice(-12000);
@@ -39,7 +42,7 @@ export async function runResearchCycle(env: Env) {
   await env.DB.prepare("UPDATE focus_sessions SET updated_at=? WHERE id=1 AND active=1")
     .bind(new Date().toISOString()).run();
   await env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES(?,?,?)")
-    .bind("research_cycle", JSON.stringify({provider:result.provider,steps:result.steps}), new Date().toISOString()).run();
+    .bind(cycleKind === "self_development" ? "self_development_cycle_completed" : "research_cycle", JSON.stringify({kind:cycleKind,provider:result.provider,steps:result.steps,source_count:(result.sources || []).length}), new Date().toISOString()).run();
 }
 
 export async function writeNightlyReport(env: Env) {
