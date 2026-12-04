@@ -54,7 +54,7 @@ jobs:
       - name: Create or reuse free D1 database
         run: node scripts/bootstrap-d1.mjs
       - name: Apply all database migrations
-        run: npx wrangler d1 migrations apply atlas-memory --remote --yes
+        run: npx wrangler d1 migrations apply atlas-memory --remote --force
       - name: Create or update the Worker and Workflow
         run: npx wrangler deploy
       - name: Store Worker secrets
