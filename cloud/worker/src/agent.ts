@@ -161,6 +161,36 @@ export function isFreeModelId(model: string): boolean {
   return value === "openrouter/free" || value.endsWith(":free");
 }
 
+export function buildFreeModelSelection(configured: string, fallbackConfig?: string): { model: string } | { models: string[] } {
+  const primary = isFreeModelId(configured) ? configured.trim() : "openrouter/free";
+  const fallbacks = list(fallbackConfig, 2).filter(model => isFreeModelId(model) && model !== primary);
+  const models = [primary, ...fallbacks];
+  // Preserve configured free fallbacks even when the primary is the special free router.
+  return models.length > 1 ? { models } : { model: primary };
+}
+
+export function parseRetryAfterSeconds(value: string | null, now = Date.now()): number | null {
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds);
+  const date = Date.parse(value);
+  if (!Number.isFinite(date)) return null;
+  return Math.max(0, Math.ceil((date - now) / 1000));
+}
+
+class ProviderHttpError extends Error {
+  readonly provider: string;
+  readonly status: number;
+  readonly retryAfterSeconds: number | null;
+  constructor(provider: string, status: number, message: string, retryAfterSeconds: number | null = null) {
+    super(`${provider} returned HTTP ${status}${message ? `: ${message.slice(0, 300)}` : ""}`);
+    this.name = "ProviderHttpError";
+    this.provider = provider;
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 export function isSafeMemoryContent(content: string): boolean {
   if (!content.trim() || content.length > 1000) return false;
   return !/(password|passcode|api[_ -]?key|access[_ -]?token|secret|one[- ]time password|\botp\b|credit card|bank account|medical|diagnosis|medication|health condition)/i.test(content);
@@ -220,13 +250,9 @@ async function callOpenRouter(env: Env, messages: Message[], task: "coding" | "r
     : task === "research" && env.OPENROUTER_RESEARCH_MODEL
       ? env.OPENROUTER_RESEARCH_MODEL
       : env.OPENROUTER_MODEL || "openrouter/free";
-  // Enforce zero-spend mode in code: paid IDs are replaced by the free router,
-  // and only explicit :free model variants are eligible as fallbacks.
-  const primary = isFreeModelId(configured) ? configured : "openrouter/free";
-  const freeFallbacks = list(env.OPENROUTER_FALLBACK_MODELS, 2)
-    .filter(x => isFreeModelId(x) && x !== primary);
-  const models = [primary, ...freeFallbacks];
-  const modelSelection = primary === "openrouter/free" ? { model: primary } : { models };
+  // Enforce zero-spend mode and retain configured free fallbacks for every primary.
+  const modelSelection = buildFreeModelSelection(configured, env.OPENROUTER_FALLBACK_MODELS);
+  const primary = "models" in modelSelection ? modelSelection.models[0] : modelSelection.model;
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
@@ -245,7 +271,14 @@ async function callOpenRouter(env: Env, messages: Message[], task: "coding" | "r
       max_tokens: 1800
     })
   });
-  if (!response.ok) throw new Error(`OpenRouter returned HTTP ${response.status}`);
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const payload = await response.json() as any;
+      detail = String(payload?.error?.message || payload?.message || "");
+    } catch { /* retain the status if the provider did not return JSON */ }
+    throw new ProviderHttpError("OpenRouter", response.status, detail, parseRetryAfterSeconds(response.headers.get("Retry-After")));
+  }
   const data = await response.json() as any;
   const message = data?.choices?.[0]?.message;
   const content = contentText(message?.content);
@@ -280,16 +313,51 @@ async function callGroq(env: Env, messages: Message[], allowTools = true): Promi
 }
 
 async function callModel(env: Env, messages: Message[], task: "coding" | "research" | "general", allowTools = true): Promise<ModelReply> {
-  const providers: Array<() => Promise<ModelReply>> = [];
+  const providers: Array<{ name: string; run: () => Promise<ModelReply> }> = [];
   const enabled = enabledModelProviders(env);
-  if (enabled.includes("OpenRouter Free")) providers.push(() => callOpenRouter(env, messages, task, allowTools));
-  if (enabled.includes("Groq (opt-in)")) providers.push(() => callGroq(env, messages, allowTools));
-  if (enabled.includes("Cloudflare Workers AI (opt-in)")) providers.push(() => callWorkersAI(env, messages, allowTools));
+  if (enabled.includes("OpenRouter Free")) providers.push({ name: "openrouter", run: () => callOpenRouter(env, messages, task, allowTools) });
+  if (enabled.includes("Groq (opt-in)")) providers.push({ name: "groq", run: () => callGroq(env, messages, allowTools) });
+  if (enabled.includes("Cloudflare Workers AI (opt-in)")) providers.push({ name: "workers-ai", run: () => callWorkersAI(env, messages, allowTools) });
   if (!providers.length) throw new Error("No model provider configured. Connect Workers AI, OpenRouter or Groq.");
+
   const failures: string[] = [];
   for (const provider of providers) {
-    try { return await provider(); }
-    catch (error) { failures.push(error instanceof Error ? error.message : "Provider failed"); }
+    if (provider.name === "openrouter") {
+      try {
+        const state = await env.DB.prepare("SELECT cooldown_until FROM provider_cooldowns WHERE provider=?")
+          .bind("openrouter").first<{ cooldown_until: string }>();
+        const until = state?.cooldown_until ? Date.parse(state.cooldown_until) : 0;
+        if (Number.isFinite(until) && until > Date.now()) {
+          failures.push(`OpenRouter is cooling down after HTTP 429 until ${new Date(until).toISOString()}`);
+          continue;
+        }
+      } catch (error) {
+        console.warn("ATLAS provider cooldown lookup failed", String(error).slice(0, 300));
+      }
+    }
+    try {
+      const reply = await provider.run();
+      if (provider.name === "openrouter") {
+        try { await env.DB.prepare("DELETE FROM provider_cooldowns WHERE provider=?").bind("openrouter").run(); }
+        catch (error) { console.warn("ATLAS provider cooldown clear failed", String(error).slice(0, 300)); }
+      }
+      return reply;
+    } catch (error) {
+      if (provider.name === "openrouter" && error instanceof ProviderHttpError && error.status === 429) {
+        const seconds = Math.min(Math.max(error.retryAfterSeconds ?? 60, 30), 3600);
+        const cooldownUntil = new Date(Date.now() + seconds * 1000).toISOString();
+        try {
+          await env.DB.prepare(
+            "INSERT INTO provider_cooldowns(provider,cooldown_until,reason,updated_at) VALUES(?,?,?,?) ON CONFLICT(provider) DO UPDATE SET cooldown_until=excluded.cooldown_until,reason=excluded.reason,updated_at=excluded.updated_at"
+          ).bind("openrouter", cooldownUntil, error.message.slice(0, 500), new Date().toISOString()).run();
+        } catch (writeError) {
+          console.warn("ATLAS provider cooldown persistence failed", String(writeError).slice(0, 300));
+        }
+        failures.push(`${error.message}; cooldown ${seconds}s`);
+      } else {
+        failures.push(error instanceof Error ? error.message : "Provider failed");
+      }
+    }
   }
   throw new Error("All configured model routes failed: " + failures.join("; "));
 }

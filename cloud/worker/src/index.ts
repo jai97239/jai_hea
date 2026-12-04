@@ -492,12 +492,15 @@ export default {
       } catch (diagnosticWriteError) {
         console.error("ATLAS could not persist request diagnostic", String(diagnosticWriteError).slice(0, 500));
       }
+      const providerRateLimited = /OpenRouter returned HTTP 429|OpenRouter is cooling down after HTTP 429/i.test(errorMessage);
       return cors(req,env,json({
-        error:"ATLAS could not complete this request.",
-        code:"ATLAS_REQUEST_FAILED",
+        error:providerRateLimited
+          ? "ATLAS's free AI provider is temporarily rate-limited. No paid model was used. Please wait for the provider quota to recover and try again."
+          : "ATLAS could not complete this request.",
+        code:providerRateLimited ? "AI_PROVIDER_RATE_LIMITED" : "ATLAS_REQUEST_FAILED",
         request_id:requestId,
-        retryable:/timeout|temporar|rate.?limit|overload|unavailable|fetch failed/i.test(errorMessage)
-      },500));
+        retryable:providerRateLimited || /timeout|temporar|rate.?limit|overload|unavailable|fetch failed/i.test(errorMessage)
+      },providerRateLimited ? 503 : 500));
     }
   }
 };
