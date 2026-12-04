@@ -1,0 +1,14 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+test("unexpected API failures return a request ID and keep detailed diagnostics server-side", () => {
+  const source = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+  assert.match(source, /const requestId = crypto\.randomUUID\(\)/);
+  assert.match(source, /request_id: requestId/);
+  assert.match(source, /error_name: errorName/);
+  assert.match(source, /error_message: errorMessage\.slice\(0, 1200\)/);
+  assert.match(source, /code:"ATLAS_REQUEST_FAILED"/);
+  assert.match(source, /retryable:/);
+  assert.doesNotMatch(source, /json\(\{error:errorMessage/);
+});
