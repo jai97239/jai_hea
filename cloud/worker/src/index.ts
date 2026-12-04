@@ -83,7 +83,7 @@ async function enforceRateLimit(req: Request, env: Env, path: string): Promise<b
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
   const clientKey = Array.from(new Uint8Array(digest).slice(0, 16)).map(x => x.toString(16).padStart(2, "0")).join("");
   const bucket = Math.floor(Date.now() / 60000);
-  const limit = path === "/api/login" ? 5 : path === "/api/agent:POST" ? 12 : path === "/api/tasks:POST" ? 8 : path === "/api/tasks:GET" ? 120 : 60;
+  const limit = path === "/api/login" ? 5 : path === "/api/cloud-resource-research" ? 2 : path === "/api/agent:POST" ? 12 : path === "/api/tasks:POST" ? 8 : path === "/api/tasks:GET" ? 120 : 60;
   const row = await env.DB.prepare("INSERT INTO request_limits(client_key,bucket,count) VALUES(?,?,1) ON CONFLICT(client_key,bucket) DO UPDATE SET count=count+1 RETURNING count")
     .bind(clientKey, bucket).first<{ count: number }>();
   return Number(row?.count || 0) <= limit;
