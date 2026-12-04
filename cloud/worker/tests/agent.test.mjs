@@ -10,6 +10,7 @@ import {
   isTavilyEnabled,
   normalizeCalls,
   publicHttpsUrl,
+  parseDuckDuckGoResults,
   taskKind
 } from "../src/agent.ts";
 
@@ -229,4 +230,38 @@ test("cloud resource planner renders owner-entered records without provisioning 
   assert.match(html, /loadCloudResources/);
   assert.match(html, /Open official source/);
   assert.doesNotMatch(html, /provisionResource|migrateInfrastructure|copyCloudData/);
+});
+
+
+test("DuckDuckGo parser handles standard and lite result links plus redirect URLs", () => {
+  const html = `
+    <div class="result results_links">
+      <a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.example.com%2Fpricing">Official pricing docs</a>
+      <a class="result-link" rel="nofollow" href="https://docs.example.com/free-tier">Lite free tier docs</a>
+      <a class="result-link" href="https://docs.example.com/free-tier">Duplicate result</a>
+    </div>`;
+  const results = parseDuckDuckGoResults(html);
+  assert.equal(results.length, 2);
+  assert.equal(results[0].url, "https://docs.example.com/pricing");
+  assert.equal(results[0].title, "Official pricing docs");
+  assert.equal(results[1].url, "https://docs.example.com/free-tier");
+});
+
+test("DuckDuckGo parser rejects unrelated links and empty challenge pages", () => {
+  assert.deepEqual(parseDuckDuckGoResults('<a href="https://example.com">ordinary link</a><div>captcha</div>'), []);
+});
+
+test("learning storage requires a successfully fetched page, not merely a search result", () => {
+  const source = readFileSync(new URL("../src/agent.ts", import.meta.url), "utf8");
+  assert.match(source, /fetchedPageUrls\.includes\(sourceUrl\)/);
+  assert.match(source, /search-result snippets alone are not evidence/);
+  assert.match(source, /fetchedPageUrls\.push\(page\.url\)/);
+});
+
+test("agent reports actual evidence counters for independent evaluation", () => {
+  const source = readFileSync(new URL("../src/agent.ts", import.meta.url), "utf8");
+  assert.match(source, /repoFilesRead\.push\(path\)/);
+  assert.match(source, /learningNotesSaved \+= Number\(learningWrite\.meta\?\.changes \|\| 0\)/);
+  assert.match(source, /evidence: \{ searchCalls, fetchedPages: fetchedPageUrls\.length, repoFilesRead, learningNotesSaved \}/);
+  assert.match(source, /slice\(0, 18000\)/);
 });
