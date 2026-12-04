@@ -93,7 +93,7 @@
       </div>
     </section>
     <section id="view-chat" class="view hidden"><h2 class="section-title">Ask ATLAS</h2><p class="muted">Research, reason, plan and work through the cloud agent.</p><div class="card"><div id="chatFeed2" class="feed" aria-live="polite"></div><form id="chatForm2" class="composer" style="margin-top:15px"><textarea id="message2" placeholder="What should ATLAS work on?" rows="2" required></textarea><button class="primary" type="submit">Send ↗</button></form></div></section>
-    <section id="view-missions" class="view hidden"><h2 class="section-title">Missions</h2><p class="muted">Create durable cloud tasks and inspect their live status and results.</p><div class="card"><form id="missionForm2"><div class="field"><label for="mission2">MISSION OBJECTIVE</label><textarea id="mission2" rows="3" style="width:100%;border:1px solid var(--line);border-radius:13px;background:#091322;color:var(--text);padding:13px" required></textarea></div><button class="primary">Create mission</button></form><div id="missionResult2" class="small"></div></div><div class="card" style="margin-top:16px"><div class="card-head"><h3>Mission activity</h3><button class="action" id="refreshMissions">Refresh</button></div><div id="missionList" class="list">Loading missions…</div><div class="small" style="margin-top:10px">Statuses and results are read from the cloud task database.</div></div></section>
+    <section id="view-missions" class="view hidden"><h2 class="section-title">Missions</h2><p class="muted">Create durable cloud tasks and inspect their live status and results.</p><div class="card"><form id="missionForm2"><div class="field"><label for="mission2">MISSION OBJECTIVE</label><textarea id="mission2" rows="3" style="width:100%;border:1px solid var(--line);border-radius:13px;background:#091322;color:var(--text);padding:13px" required></textarea></div><button class="primary">Create mission</button></form><div id="missionResult2" class="small"></div></div><div class="card" style="margin-top:16px"><div class="card-head"><h3>Mission activity</h3><button class="action" id="refreshMissions">Refresh</button></div><div id="missionList" class="list">Loading missions…</div><div class="small" style="margin-top:10px">Statuses and results are read from the cloud task database.</div></div><div class="card" style="margin-top:16px"><div class="card-head"><h3>Code proposals</h3><button class="action" id="refreshProposals">Refresh</button></div><p class="small">ATLAS can submit single-file patches for your review. Approval records your decision only; it does not apply code or deploy.</p><div id="proposalList" class="list">Loading proposals…</div></div></section>
     <section id="view-memory" class="view hidden"><h2 class="section-title">Long-term memory</h2><p class="muted">Review saved non-sensitive project context and preferences.</p><div class="card"><div id="memoryList" class="list">Loading memory…</div></div></section>
     <section id="view-reports" class="view hidden"><h2 class="section-title">Research reports</h2><p class="muted">Review scheduled research and nightly summaries when available.</p><div class="card"><div id="reportList" class="list">Loading reports…</div></div></section>
     <div class="footer-note">ATLAS is under active development. The dashboard only shows capabilities actually connected to this deployment; unavailable features are not represented as completed.</div>
@@ -119,7 +119,7 @@
  });
  $("logoutButton").addEventListener("click",async()=>{try{await api("/api/logout",{method:"POST",body:"{}"});}catch(_){}showLogin("You have signed out.");});
  document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>switchView(button.dataset.view)));
- function switchView(view){document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));$("view-"+view).classList.remove("hidden");if(view==="memory")loadMemory();if(view==="reports")loadReports();if(view==="missions")loadMissions();}
+ function switchView(view){document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));$("view-"+view).classList.remove("hidden");if(view==="memory")loadMemory();if(view==="reports")loadReports();if(view==="missions"){loadMissions();loadCodeProposals();}}
  function addBubble(target,role,text){const node=document.createElement("div");node.className="bubble "+(role==="user"?"user":"atlas");const who=document.createElement("div");who.className="who";who.textContent=role==="user"?"YOU":"ATLAS";const body=document.createElement("div");body.textContent=text;node.append(who,body);target.append(node);target.scrollTop=target.scrollHeight;}
  async function loadConversationHistory(){
    const picker=$("conversationPicker");if(!picker)return;
@@ -147,8 +147,40 @@
  async function loadMissions(){const list=$("missionList");if(!list)return;try{const rows=await api("/api/tasks");list.innerHTML="";if(!rows.length){list.textContent="No missions have been submitted yet.";return;}rows.forEach(task=>{const item=document.createElement("div");item.className="listitem";const head=document.createElement("div");head.style.display="flex";head.style.justifyContent="space-between";head.style.gap="12px";const title=document.createElement("strong");title.textContent=(task.goal||"Mission").slice(0,140);const status=document.createElement("span");status.className="tag";status.textContent=(task.status||"unknown").toUpperCase();head.append(title,status);item.append(head);const meta=document.createElement("div");meta.className="small";meta.textContent="ID "+task.id+" · Updated "+new Date(task.updated_at).toLocaleString();item.append(meta);if(task.result){const result=document.createElement("pre");result.style.whiteSpace="pre-wrap";result.style.overflowWrap="anywhere";result.style.marginTop="10px";result.textContent=task.result;item.append(result);}if(task.error){const err=document.createElement("div");err.className="small";err.style.color="#ff9cab";err.textContent="Error: "+task.error;item.append(err);}list.append(item);});}catch(error){list.textContent="Could not load missions: "+error.message;}}
  $("missionForm").addEventListener("submit",e=>{e.preventDefault();createMission($("mission").value,$("missionResult"),$("missionButton"));});
  $("missionForm2").addEventListener("submit",e=>{e.preventDefault();createMission($("mission2").value,$("missionResult2"),e.submitter);});
+ async function loadCodeProposals(){
+   const list=$("proposalList");if(!list)return;
+   try{
+     const rows=await api("/api/code-proposals");list.innerHTML="";
+     if(!rows.length){list.textContent="No code proposals yet. Ask ATLAS to inspect a code issue and prepare a reviewable patch.";return;}
+     rows.forEach(p=>{
+       const item=document.createElement("div");item.className="listitem";
+       const head=document.createElement("div");head.style.display="flex";head.style.justifyContent="space-between";head.style.gap="12px";
+       const title=document.createElement("strong");title.textContent=p.title;
+       const status=document.createElement("span");status.className="tag";status.textContent=(p.status||"pending").toUpperCase();head.append(title,status);item.append(head);
+       const meta=document.createElement("div");meta.className="small";meta.textContent=p.target_path+" · "+p.risk_level+" risk · "+new Date(p.created_at).toLocaleString();item.append(meta);
+       const summary=document.createElement("p");summary.textContent=p.summary;item.append(summary);
+       const details=document.createElement("details");const summaryLabel=document.createElement("summary");summaryLabel.textContent="Rationale, test plan and base revision";details.append(summaryLabel);
+       const body=document.createElement("pre");body.style.whiteSpace="pre-wrap";body.style.overflowWrap="anywhere";body.textContent="Base ref: "+p.base_ref+"\nBase blob: "+p.base_sha+"\n\nRationale:\n"+p.rationale+"\n\nTest plan:\n"+p.test_plan+(p.review_note?"\n\nOwner note:\n"+p.review_note:"");details.append(body);item.append(details);
+       if(p.status==="pending"){
+         const actions=document.createElement("div");actions.style.display="flex";actions.style.gap="8px";actions.style.marginTop="12px";
+         const approve=document.createElement("button");approve.className="action";approve.textContent="Approve proposal";
+         const reject=document.createElement("button");reject.className="action";reject.textContent="Reject";
+         approve.addEventListener("click",()=>reviewProposal(p.id,"approved"));
+         reject.addEventListener("click",()=>reviewProposal(p.id,"rejected"));
+         actions.append(approve,reject);item.append(actions);
+       }
+       list.append(item);
+     });
+   }catch(error){list.textContent="Could not load code proposals: "+error.message;}
+ }
+ async function reviewProposal(id,status){
+   const note=window.prompt(status==="approved"?"Optional note. Approval records review only; it does not apply the patch.":"Optional reason for rejection.")||"";
+   try{await api("/api/code-proposals/"+encodeURIComponent(id)+"/review",{method:"POST",body:JSON.stringify({status,note})});await loadCodeProposals();}
+   catch(error){window.alert("Could not record review: "+error.message);}
+ }
+ $("refreshProposals").addEventListener("click",loadCodeProposals);
  $("refreshMissions").addEventListener("click",loadMissions);
- setInterval(()=>{if(!$("view-missions").classList.contains("hidden"))loadMissions();},10000);
+ setInterval(()=>{if(!$("view-missions").classList.contains("hidden")){loadMissions();loadCodeProposals();}},10000);
  async function loadActivity(){
    try{
      const data=await api("/api/activity");

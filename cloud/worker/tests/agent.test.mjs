@@ -128,3 +128,42 @@ test("learning capture is part of the persistent research toolchain", async () =
   assert.match(content, /Evidence source:/);
   assert.match(content, /source URL actually retrieved during this run/);
 });
+
+
+test("repository reader is pinned, bounded and strictly read-only", () => {
+  const source = readFileSync(new URL("../src/agent.ts", import.meta.url), "utf8");
+  assert.match(source, /name: "repo_read_file"/);
+  assert.match(source, /atlas-release-validation/);
+  assert.match(source, /Repository read budget reached \(10 files per run\)/);
+  assert.match(source, /allowedPaths\.has\(path\)/);
+  assert.match(source, /fetchRepoFile\(path\)/);
+  assert.match(source, /verified blob SHA/);
+  assert.doesNotMatch(source, /GITHUB_TOKEN|ATLAS_GITHUB_TOKEN/);
+});
+
+test("code proposal tool stores proposals but does not execute or publish them", () => {
+  const source = readFileSync(new URL("../src/agent.ts", import.meta.url), "utf8");
+  assert.match(source, /name: "propose_code_change"/);
+  assert.match(source, /INSERT INTO code_proposals/);
+  assert.match(source, /No GitHub file, branch, pull request, test runner, or deployment was changed/);
+  assert.match(source, /protectedContent/);
+  assert.match(source, /repoFileShas\.get\(targetPath\) !== baseSha/);
+  assert.match(source, /singleFilePatch/);
+  assert.match(source, /!\/\^\[a-f0-9\]\{40\}\$\/i\.test\(baseSha\)/);
+});
+
+test("code proposal API is owner-authenticated and review is status-limited", () => {
+  const source = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+  assert.match(source, /url\.pathname === "\/api\/code-proposals"/);
+  assert.match(source, /body\.status === "approved" \|\| body\.status === "rejected"/);
+  assert.match(source, /status='pending'/);
+  assert.match(source, /code_proposal_reviewed/);
+});
+
+test("code proposal schema preserves patch evidence and review audit fields", () => {
+  const sql = readFileSync(new URL("../migrations/0003_code_proposals.sql", import.meta.url), "utf8");
+  for (const field of ["base_sha", "patch", "rationale", "test_plan", "risk_level", "status", "reviewed_at", "review_note"]) {
+    assert.match(sql, new RegExp(field));
+  }
+  assert.match(sql, /CHECK \(status IN \('pending','approved','rejected'\)\)/);
+});
