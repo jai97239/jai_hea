@@ -194,7 +194,9 @@ export default {
         (url.pathname === "/api/control" && req.method === "GET") ||
         (url.pathname === "/api/auth/session" && req.method === "GET") ||
         (url.pathname === "/api/logout" && req.method === "POST") ||
-        (url.pathname.startsWith("/api/tasks/") && req.method === "GET")
+        (url.pathname.startsWith("/api/tasks/") && req.method === "GET") ||
+        (url.pathname === "/api/code-proposals" && req.method === "GET") ||
+        (url.pathname.startsWith("/api/code-proposals/") && req.method === "POST")
       )) {
         return cors(req,env,json({error:"ATLAS is stopped by the owner. Resume it from the control panel to run tasks.",code:"OWNER_EMERGENCY_STOP"},423));
       }
@@ -280,6 +282,25 @@ export default {
       if (url.pathname === "/api/reports" && req.method === "GET") {
         const rows = await env.DB.prepare("SELECT * FROM daily_reports ORDER BY report_date DESC LIMIT 30").all();
         return cors(req,env,json(rows.results || []));
+      }
+      if (url.pathname === "/api/code-proposals" && req.method === "GET") {
+        const rows = await env.DB.prepare("SELECT id,title,summary,target_path,base_ref,base_sha,rationale,test_plan,risk_level,status,created_by,created_at,reviewed_at,review_note FROM code_proposals ORDER BY created_at DESC LIMIT 50").all();
+        return cors(req,env,json(rows.results || []));
+      }
+      if (url.pathname.startsWith("/api/code-proposals/") && url.pathname.endsWith("/review") && req.method === "POST") {
+        const id = decodeURIComponent(url.pathname.slice("/api/code-proposals/".length, -"/review".length));
+        if (!/^[a-f0-9-]{36}$/i.test(id)) return cors(req,env,json({error:"Invalid proposal ID"},400));
+        const body = await readJson(req,4096) as {status?:unknown;note?:unknown};
+        const status = body.status === "approved" || body.status === "rejected" ? body.status : "";
+        if (!status) return cors(req,env,json({error:"status must be approved or rejected"},400));
+        const note = typeof body.note === "string" ? body.note.trim().slice(0,1000) : "";
+        const now = new Date().toISOString();
+        const result = await env.DB.prepare("UPDATE code_proposals SET status=?,reviewed_at=?,review_note=? WHERE id=? AND status='pending'")
+          .bind(status,now,note,id).run();
+        if (!result.meta.changes) return cors(req,env,json({error:"Proposal not found or already reviewed"},404));
+        await env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES('code_proposal_reviewed',?,?)")
+          .bind(JSON.stringify({proposal_id:id,status}),now).run();
+        return cors(req,env,json({id,status,reviewed_at:now,review_note:note}));
       }
       if (url.pathname === "/api/tasks" && req.method === "GET") {
         const rows = await env.DB.prepare("SELECT id,goal,status,result,error,created_at,updated_at FROM tasks ORDER BY created_at DESC LIMIT 50").all();
