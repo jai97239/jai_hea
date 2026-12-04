@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   decodeHtml,
   buildMemorySearchQuery,
@@ -122,7 +123,7 @@ test("page reader rejects non-HTTPS, local and private-address URLs", () => {
 
 
 test("learning capture is part of the persistent research toolchain", async () => {
-  const { content } = await import("../src/agent.ts");
+  const content = readFileSync(new URL("../src/agent.ts", import.meta.url), "utf8");
   assert.match(content, /save_learning/);
   assert.match(content, /Evidence source:/);
   assert.match(content, /source URL actually retrieved during this run/);
