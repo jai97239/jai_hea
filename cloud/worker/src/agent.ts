@@ -544,6 +544,7 @@ export async function runAgent(env: Env, userText: string, conversationId: strin
   let searchCalls = 0;
   let fetchCalls = 0;
   let repoReadCalls = 0;
+  const repoFileShas = new Map<string, string>();
   const seenUrls = new Set<string>();
   let steps = 0;
 
@@ -617,8 +618,10 @@ export async function runAgent(env: Env, userText: string, conversationId: strin
         const allowedPaths = new Set(["cloud/worker/src/agent.ts","cloud/worker/src/index.ts","cloud/worker/src/continuous.ts","cloud/worker/src/types.ts","cloud/worker/public/index.html"]);
         const protectedPath = /(^|\/)(migrations|\.github)(\/|$)|wrangler\.toml/i.test(targetPath);
         const protectedContent = /(emergency.stop|owner.?approval|authentication|authorization|rate.?limit|secret|credential|audit.?log|deploy.?permission)/i.test(targetPath + "\n" + patch);
+        const expectedHeader = "diff --git a/" + targetPath + " b/" + targetPath + "\n";
+        const singleFilePatch = patch.startsWith(expectedHeader) && (patch.match(/^diff --git /gm) || []).length === 1;
         if (!title || title.length > 160 || !summary || summary.length > 1200 || !allowedPaths.has(targetPath) || protectedPath ||
-            !/^[a-f0-9]{40}$/i.test(baseSha) || !patch.startsWith("diff --git ") || patch.length > 12000 ||
+            !/^[a-f0-9]{40}$/i.test(baseSha) || repoFileShas.get(targetPath) !== baseSha || !singleFilePatch || patch.length > 12000 ||
             !rationale || rationale.length > 2000 || !testPlan || testPlan.length > 2000 ||
             !["low","medium","high"].includes(risk) || protectedContent) {
           messages.push({ role: "tool", tool_call_id: call.id, name: call.name, content: JSON.stringify({ saved: false, error: "Proposal rejected: invalid fields, unverified base SHA, unsupported path, oversized/non-unified patch, or protected security/control area." }) });
@@ -653,6 +656,7 @@ export async function runAgent(env: Env, userText: string, conversationId: strin
         repoReadCalls++;
         try {
           const page = await fetchRepoFile(path);
+          repoFileShas.set(path, page.sha);
           if (!seenSources.has(page.url)) {
             seenSources.add(page.url);
             sources.push({ title: "ATLAS source: " + path, url: page.url, snippet: page.content });
