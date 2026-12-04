@@ -199,3 +199,35 @@ test("independent learning migration persists curriculum rotation and daily budg
   const sql = readFileSync(new URL("../migrations/0004_independent_learning.sql", import.meta.url), "utf8");
   for (const field of ["run_date", "cycles_today", "last_topic", "total_cycles"]) assert.match(sql, new RegExp(field));
 });
+
+
+test("cloud resource registry schema separates free quotas from trial credits and records evidence", () => {
+  const sql = readFileSync(new URL("../migrations/0008_cloud_resources.sql", import.meta.url), "utf8");
+  for (const field of ["provider", "service", "category", "pricing_model", "free_limit", "region", "billing_required", "idle_policy", "portability", "source_url", "verified_at", "notes"]) {
+    assert.match(sql, new RegExp(field));
+  }
+  assert.match(sql, /'always_free','trial_credit','paid','unknown'/);
+  assert.match(sql, /CHECK \(billing_required IN \(0,1\)\)/);
+});
+
+test("cloud resource API is owner-authenticated and validates source-backed records", () => {
+  const source = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+  const route = source.slice(source.indexOf('url.pathname === "/api/cloud-resources"'), source.indexOf('url.pathname === "/api/code-proposals"'));
+  assert.match(route, /method === "GET"/);
+  assert.match(route, /method === "POST"/);
+  assert.match(route, /source.protocol !== "https:"/);
+  assert.match(route, /always_free/);
+  assert.match(route, /trial_credit/);
+  assert.match(route, /INSERT INTO cloud_resources/);
+  assert.match(route, /cloud_resource_added/);
+});
+
+test("cloud resource planner renders owner-entered records without provisioning or migration actions", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /data-view="cloud"/);
+  assert.match(html, /view-cloud/);
+  assert.match(html, /cloudResourceForm/);
+  assert.match(html, /loadCloudResources/);
+  assert.match(html, /Open official source/);
+  assert.doesNotMatch(html, /provisionResource|migrateInfrastructure|copyCloudData/);
+});
