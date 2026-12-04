@@ -135,7 +135,7 @@ test("repository reader is pinned, bounded and strictly read-only", () => {
   assert.match(source, /name: "repo_read_file"/);
   assert.match(source, /atlas-release-validation/);
   assert.match(source, /Repository read budget reached \(10 files per run\)/);
-  assert.match(source, /allowedPaths\.has\(path\)/);
+  assert.match(source, /allowedPaths\.has\(path\)/);\n  assert.match(source, /fetchRepoFile\(path\)/);\n  assert.match(source, /verified blob SHA/);
   assert.doesNotMatch(source, /GITHUB_TOKEN|ATLAS_GITHUB_TOKEN/);
 });
 
