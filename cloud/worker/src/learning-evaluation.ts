@@ -13,7 +13,7 @@ export function evaluateLearningCycle(input: {
 }): LearningCycleEvaluation {
   const answer = input.answer || "";
   const checks = [
-    { id: "web_research", passed: input.searchCalls > 0, detail: input.searchCalls > 0 ? "A web search was attempted." : "No web search was recorded." },
+    { id: "web_research", passed: input.searchResults > 0, detail: input.searchResults > 0 ? input.searchResults + " search result(s) were returned." : "Search was attempted but returned no usable results." },
     { id: "source_fetch", passed: input.fetchedPages > 0, detail: input.fetchedPages > 0 ? input.fetchedPages + " page(s) were successfully fetched." : "No page was successfully fetched." },
     { id: "repository_inspection", passed: input.repoFilesRead.length > 0, detail: input.repoFilesRead.length > 0 ? input.repoFilesRead.length + " repository file(s) were successfully read." : "No repository file was successfully read." },
     { id: "learning_persisted", passed: input.learningNotesSaved > 0, detail: input.learningNotesSaved > 0 ? input.learningNotesSaved + " new learning note(s) were saved." : "No new learning note was saved." },
