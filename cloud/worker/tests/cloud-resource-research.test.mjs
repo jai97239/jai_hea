@@ -8,7 +8,7 @@ test("cloud resource research is owner-authenticated and stores suggestions sepa
   assert.match(source,/\/api\/cloud-resource-research/);
   assert.match(source,/\/api\/cloud-resource-suggestions/);
   assert.match(source,/INSERT INTO cloud_resource_suggestions/);
-  assert.match(source,/source_url must exactly match/);
+  assert.match(source,/source_url MUST exactly match/i);
   assert.match(source,/cloud_resource_suggestion_approved/);
   assert.match(source,/cloud_resource_suggestion_rejected/);
 });
