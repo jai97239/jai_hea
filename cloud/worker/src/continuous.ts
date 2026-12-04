@@ -1,6 +1,32 @@
 import { runAgent, runModel } from "./agent";
 import type { Env } from "./types";
 
+export type LearningCycleEvaluation = {
+  score: number;
+  passed: boolean;
+  checks: Array<{ id: string; passed: boolean; detail: string }>;
+};
+
+export function evaluateLearningCycle(input: {
+  answer: string;
+  searchCalls: number;
+  fetchedPages: number;
+  repoFilesRead: string[];
+  learningNotesSaved: number;
+}): LearningCycleEvaluation {
+  const answer = input.answer || "";
+  const checks = [
+    { id: "web_research", passed: input.searchCalls > 0, detail: input.searchCalls > 0 ? "A web search was attempted." : "No web search was recorded." },
+    { id: "source_fetch", passed: input.fetchedPages > 0, detail: input.fetchedPages > 0 ? input.fetchedPages + " page(s) were successfully fetched." : "No page was successfully fetched." },
+    { id: "repository_inspection", passed: input.repoFilesRead.length > 0, detail: input.repoFilesRead.length > 0 ? input.repoFilesRead.length + " repository file(s) were successfully read." : "No repository file was successfully read." },
+    { id: "learning_persisted", passed: input.learningNotesSaved > 0, detail: input.learningNotesSaved > 0 ? input.learningNotesSaved + " new learning note(s) were saved." : "No new learning note was saved." },
+    { id: "experiment_defined", passed: /\\bexperiment\\b/i.test(answer), detail: /\\bexperiment\\b/i.test(answer) ? "The report describes an experiment." : "The report does not describe an experiment." },
+    { id: "measurable_criterion", passed: /success criterion|measurable|measure(?:ment)?/i.test(answer), detail: /success criterion|measurable|measure(?:ment)?/i.test(answer) ? "The report includes a measurable success criterion." : "The report lacks a measurable success criterion." }
+  ];
+  const score = Math.round(checks.filter(check => check.passed).length / checks.length * 100);
+  return { score, passed: checks.every(check => check.passed), checks };
+}
+
 export async function runResearchCycle(env: Env) {
   const control = await env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
   if (!control || Number(control.enabled) !== 1) return;
@@ -41,15 +67,26 @@ export async function runResearchCycle(env: Env) {
   const result = await runAgent(env, task, "continuous-" + Date.now());
   const postResearchControl = await env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
   if (!postResearchControl || Number(postResearchControl.enabled) !== 1) return;
-  const sourceText = (result.sources || []).map((s:any) => (s.title || "Source") + ": " + (s.url || "")).join("\n");
-  const fullFinding = result.answer + "\n\nSources captured:\n" + sourceText;
+  const sourceText = (result.sources || []).map((source:any) => (source.title || "Source") + ": " + (source.url || "")).join("\n");
+  const evaluation = cycleKind === "self_development" ? evaluateLearningCycle({
+    answer: result.answer,
+    searchCalls: result.evidence.searchCalls,
+    fetchedPages: result.evidence.fetchedPages,
+    repoFilesRead: result.evidence.repoFilesRead,
+    learningNotesSaved: result.evidence.learningNotesSaved
+  }) : null;
+  const qualityText = evaluation ? "\n\nLearning quality evaluation (" + evaluation.score + "/100; " + (evaluation.passed ? "passed" : "not passed") + "):\n" + evaluation.checks.map(check => (check.passed ? "PASS " : "GAP ") + check.id + ": " + check.detail).join("\n") : "";
+  const fullFinding = result.answer + qualityText + "\n\nSources captured:\n" + sourceText;
   await env.DB.prepare("INSERT INTO research_notes(finding,sources,provider,focus_goal,created_at) VALUES(?,?,?,?,?)")
     .bind(fullFinding.slice(0,18000), JSON.stringify(result.sources || []), result.provider, goal, new Date().toISOString()).run();
   await env.DB.prepare("UPDATE focus_sessions SET updated_at=? WHERE id=1 AND active=1")
     .bind(new Date().toISOString()).run();
-  const savedLearning = cycleKind === "self_development" ? await env.DB.prepare("SELECT COUNT(*) AS count FROM memories WHERE kind IN ('learning','skill') AND source='ATLAS verified research' AND created_at>=?").bind(now).first<{count:number}>() : null;
+  if (evaluation) {
+    await env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES('self_development_cycle_evaluated',?,?)")
+      .bind(JSON.stringify({topic:nextTopic,score:evaluation.score,passed:evaluation.passed,checks:evaluation.checks,evidence:result.evidence}),new Date().toISOString()).run();
+  }
   await env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES(?,?,?)")
-    .bind(cycleKind === "self_development" ? "self_development_cycle_completed" : "research_cycle", JSON.stringify({kind:cycleKind,topic:cycleKind==="self_development"?nextTopic:undefined,provider:result.provider,steps:result.steps,source_count:(result.sources || []).length,learning_saved:Number(savedLearning?.count||0)>0}), new Date().toISOString()).run();
+    .bind(cycleKind === "self_development" ? "self_development_cycle_completed" : "research_cycle", JSON.stringify({kind:cycleKind,topic:cycleKind==="self_development"?nextTopic:undefined,provider:result.provider,steps:result.steps,source_count:(result.sources || []).length,learning_saved:result.evidence.learningNotesSaved>0,evaluation_score:evaluation?.score,evaluation_passed:evaluation?.passed}), new Date().toISOString()).run();
 }
 
 export async function writeNightlyReport(env: Env) {
