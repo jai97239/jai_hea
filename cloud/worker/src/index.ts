@@ -281,6 +281,10 @@ export default {
         const rows = await env.DB.prepare("SELECT * FROM daily_reports ORDER BY report_date DESC LIMIT 30").all();
         return cors(req,env,json(rows.results || []));
       }
+      if (url.pathname === "/api/tasks" && req.method === "GET") {
+        const rows = await env.DB.prepare("SELECT id,goal,status,result,error,created_at,updated_at FROM tasks ORDER BY created_at DESC LIMIT 50").all();
+        return cors(req,env,json(rows.results || []));
+      }
       if (url.pathname === "/api/tasks" && req.method === "POST") {
         const b = await readJson(req,16384) as {goal?:unknown};
         if (typeof b.goal !== "string" || !b.goal.trim()) return cors(req,env,json({error:"goal is required"},400));
