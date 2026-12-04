@@ -119,3 +119,11 @@ test("page reader rejects non-HTTPS, local and private-address URLs", () => {
     assert.throws(() => publicHttpsUrl(url), undefined, url);
   }
 });
+
+
+test("learning capture is part of the persistent research toolchain", async () => {
+  const { content } = await import("../src/agent.ts");
+  assert.match(content, /save_learning/);
+  assert.match(content, /Evidence source:/);
+  assert.match(content, /source URL actually retrieved during this run/);
+});
