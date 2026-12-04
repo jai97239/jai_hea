@@ -127,7 +127,7 @@ test("learning capture is part of the persistent research toolchain", async () =
   const content = readFileSync(new URL("../src/agent.ts", import.meta.url), "utf8");
   assert.match(content, /save_learning/);
   assert.match(content, /Evidence source:/);
-  assert.match(content, /source URL actually retrieved during this run/);
+  assert.match(content, /source URL successfully fetched with web_fetch during this run/);
 });
 
 
