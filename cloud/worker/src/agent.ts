@@ -588,7 +588,7 @@ export async function runAgent(env: Env, userText: string, conversationId: strin
 
     if (!reply.toolCalls.length) {
       if (reply.content.trim()) return { answer: reply.content, provider, model, steps, sources, evidence: { searchCalls, searchResults, fetchedPages: fetchedPageUrls.length, repoFilesRead, learningNotesSaved } };
-      return { answer: "The model returned no final answer. Please retry; no task completion is being claimed.", provider, model, steps, sources, evidence: { searchCalls, fetchedPages: fetchedPageUrls.length, repoFilesRead, learningNotesSaved } };
+      return { answer: "The model returned no final answer. Please retry; no task completion is being claimed.", provider, model, steps, sources, evidence: { searchCalls, searchResults, fetchedPages: fetchedPageUrls.length, repoFilesRead, learningNotesSaved } };
     }
 
     messages.push({
@@ -786,6 +786,6 @@ export async function runAgent(env: Env, userText: string, conversationId: strin
     model: final.model,
     steps: steps + 1,
     sources,
-    evidence: { searchCalls, fetchedPages: fetchedPageUrls.length, repoFilesRead, learningNotesSaved }
+    evidence: { searchCalls, searchResults, fetchedPages: fetchedPageUrls.length, repoFilesRead, learningNotesSaved }
   };
 }
