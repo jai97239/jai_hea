@@ -188,3 +188,9 @@ test("independent learning engine rotates curriculum with a bounded daily budget
   assert.match(source, /2 \* 60 \* 60 \* 1000/);
   assert.match(source, /learning_saved/);
 });
+
+
+test("independent learning migration persists curriculum rotation and daily budget state", () => {
+  const sql = readFileSync(new URL("../migrations/0004_independent_learning.sql", import.meta.url), "utf8");
+  for (const field of ["run_date", "cycles_today", "last_topic", "total_cycles"]) assert.match(sql, new RegExp(field));
+});
