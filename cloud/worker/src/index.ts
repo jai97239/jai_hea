@@ -81,7 +81,7 @@ async function enforceRateLimit(req: Request, env: Env, path: string): Promise<b
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
   const clientKey = Array.from(new Uint8Array(digest).slice(0, 16)).map(x => x.toString(16).padStart(2, "0")).join("");
   const bucket = Math.floor(Date.now() / 60000);
-  const limit = path === "/api/login" ? 5 : path === "/api/agent" ? 12 : path === "/api/tasks" ? 8 : 60;
+  const limit = path === "/api/login" ? 5 : path === "/api/agent:POST" ? 12 : path === "/api/tasks:POST" ? 8 : path === "/api/tasks:GET" ? 120 : 60;
   const row = await env.DB.prepare("INSERT INTO request_limits(client_key,bucket,count) VALUES(?,?,1) ON CONFLICT(client_key,bucket) DO UPDATE SET count=count+1 RETURNING count")
     .bind(clientKey, bucket).first<{ count: number }>();
   return Number(row?.count || 0) <= limit;
@@ -133,7 +133,7 @@ export default {
       try {
         if (req.headers.get("Origin") !== url.origin) return cors(req,env,json({error:"Request origin rejected"},403));
         if (!(req.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) return cors(req,env,json({error:"JSON content type required"},415));
-        if (!(await enforceRateLimit(req,env,url.pathname))) return cors(req,env,json({error:"Too many login attempts. Try again in a minute."},429));
+        if (!(await enforceRateLimit(req,env,url.pathname + ":" + req.method))) return cors(req,env,json({error:"Too many login attempts. Try again in a minute."},429));
         if (!env.ATLAS_OWNER_PASSWORD || env.ATLAS_OWNER_PASSWORD.length < 16) return cors(req,env,json({error:"Owner login is not configured. Set ATLAS_OWNER_PASSWORD in Cloudflare secrets."},503));
         const body = await readJson(req,4096) as {password?:unknown};
         const password = typeof body.password === "string" ? body.password : "";
