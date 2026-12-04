@@ -11,7 +11,7 @@ type Message = {
 type ToolCall = { id: string; name: string; arguments: Record<string, unknown> };
 type ModelReply = { content: string; toolCalls: ToolCall[]; provider: string; model?: string };
 type Source = { title: string; url: string; snippet: string; publishedDate?: string };
-type AgentEvidence = { searchCalls: number; fetchedPages: number; repoFilesRead: string[]; learningNotesSaved: number };
+type AgentEvidence = { searchCalls: number; searchResults: number; fetchedPages: number; repoFilesRead: string[]; learningNotesSaved: number };
 
 const MAX_MESSAGE_CHARS = 16000;
 const MAX_TOOL_ROUNDS = 4;
@@ -568,6 +568,7 @@ export async function runAgent(env: Env, userText: string, conversationId: strin
   let provider = "none";
   let model: string | undefined;
   let searchCalls = 0;
+  let searchResults = 0;
   let fetchCalls = 0;
   let repoReadCalls = 0;
   const repoFileShas = new Map<string, string>();
@@ -586,7 +587,7 @@ export async function runAgent(env: Env, userText: string, conversationId: strin
     steps++;
 
     if (!reply.toolCalls.length) {
-      if (reply.content.trim()) return { answer: reply.content, provider, model, steps, sources, evidence: { searchCalls, fetchedPages: fetchedPageUrls.length, repoFilesRead, learningNotesSaved } };
+      if (reply.content.trim()) return { answer: reply.content, provider, model, steps, sources, evidence: { searchCalls, searchResults, fetchedPages: fetchedPageUrls.length, repoFilesRead, learningNotesSaved } };
       return { answer: "The model returned no final answer. Please retry; no task completion is being claimed.", provider, model, steps, sources, evidence: { searchCalls, fetchedPages: fetchedPageUrls.length, repoFilesRead, learningNotesSaved } };
     }
 
@@ -745,6 +746,7 @@ export async function runAgent(env: Env, userText: string, conversationId: strin
       searchCalls++;
       try {
         const found = await searchWeb(env, query);
+        searchResults += found.results.length;
         for (const source of found.results) {
           if (source.url && !seenSources.has(source.url)) {
             seenSources.add(source.url);
