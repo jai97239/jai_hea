@@ -167,3 +167,11 @@ test("code proposal schema preserves patch evidence and review audit fields", ()
   }
   assert.match(sql, /CHECK \(status IN \('pending','approved','rejected'\)\)/);
 });
+
+
+test("repository reader follows GitHub API redirects supported by Workers fetch", () => {
+  const source = readFileSync(new URL("../src/agent.ts", import.meta.url), "utf8");
+  const reader = source.slice(source.indexOf("async function fetchRepoFile"), source.indexOf("async function recall"));
+  assert.match(reader, /redirect:\s*"follow"/);
+  assert.doesNotMatch(reader, /redirect:\s*"error"/);
+});
