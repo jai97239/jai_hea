@@ -4,7 +4,6 @@ import type { Env } from "./types";
 export type { Env } from "./types";
 import { runAgent, runModel, isSafeMemoryContent } from "./agent";
 import { buildContinuityPlan } from "./continuity";
-import { taskKind } from "./agent";
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 function cors(req: Request, env: Env, response: Response) {
   const origin = req.headers.get("Origin") || "";
