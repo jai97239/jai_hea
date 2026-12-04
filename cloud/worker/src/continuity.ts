@@ -15,7 +15,7 @@ function evidenceAgeDays(value:string, now:Date):number|null {
 export function scoreCloudResource(resource:CloudResource, now=new Date()):ResourceScore {
   const pricing=resource.pricing_model==="always_free"?30:resource.pricing_model==="trial_credit"?12:resource.pricing_model==="paid"?0:5;
   const billing=Number(resource.billing_required)===1?4:10;
-  const region=resource.region?.trim()?10:0;
+  const region=resource.region?.trim()?15:0;
   const idle=resource.idle_policy?.trim()?10:0;
   const portability=resource.portability?.trim()?15:0;
   const age=evidenceAgeDays(resource.verified_at,now);
@@ -59,7 +59,7 @@ export function buildContinuityPlan(resources:CloudResource[],objective:string,n
   ];
   return {
     objective:objective.trim(),generated_at:now.toISOString(),method:"Deterministic evidence-completeness score (0-100), not a performance benchmark or guarantee.",
-    scoring:{pricing:30,billing:10,region:10,idle_policy:10,portability:15,evidence_freshness:20,evidence_freshness_bands:"<=90 days:20; <=180:12; <=365:6; missing/older:0"},
+    scoring:{pricing:30,billing:10,region:15,idle_policy:10,portability:15,evidence_freshness:20,evidence_freshness_bands:"<=90 days:20; <=180:12; <=365:6; missing/older:0"},
     ranked,primary,backup,gaps,steps,
     limitations:["Scores only reflect owner-entered fields; claims are not independently verified by this calculation.","No live uptime, latency, capacity, legal, security, or provider status checks are performed.","This plan does not provision, migrate, copy, fail over, change DNS, spend money, or contact providers."]
   };
