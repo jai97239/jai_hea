@@ -5,7 +5,7 @@ export async function runResearchCycle(env: Env) {
   const control = await env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
   if (!control || Number(control.enabled) !== 1) return;
   // Atomically claim this scheduled slot. Duplicate Cron deliveries cannot run two
-  // research cycles for the same focus at once. A four-hour minimum interval preserves
+  // research cycles for the same focus at once. A two-hour minimum interval preserves
   // most free-model request capacity for interactive sessions.
   const now = new Date().toISOString();
   const nextRun = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
