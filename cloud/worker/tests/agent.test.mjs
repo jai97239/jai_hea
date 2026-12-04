@@ -187,6 +187,11 @@ test("independent learning engine rotates curriculum with a bounded daily budget
   assert.match(source, /total_cycles=total_cycles\+1/);
   assert.match(source, /2 \* 60 \* 60 \* 1000/);
   assert.match(source, /learning_saved/);
+  assert.match(source, /STRUCTURE 3: cloud-native continuity/);
+  assert.match(source, /cloud infrastructure scout/);
+  assert.match(source, /always-free quotas from trials/);
+  assert.match(source, /owner approval/);
+  assert.match(source, /shutdown evasion/);
 });
 
 
