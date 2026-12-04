@@ -1,0 +1,61 @@
+name: ATLAS Isolated Sandbox Validation
+
+on:
+  workflow_dispatch:
+
+# This workflow is deliberately separate from deployment.
+# It runs on a disposable GitHub-hosted runner with read-only repository access.
+# No repository secrets, Cloudflare credentials, D1 access, or deploy steps are exposed.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-sandbox-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Disposable sandbox checks (no production access)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: cloud/worker
+    steps:
+      - name: Check out the selected commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies without lifecycle scripts
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Type-check the Worker
+        run: npm run typecheck
+
+      - name: Run automated tests
+        run: npm test
+
+      - name: Write sandbox evidence summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## ATLAS isolated sandbox validation"
+            echo
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Ref: \`${GITHUB_REF}\`"
+            echo "- Runner: disposable GitHub-hosted Ubuntu runner"
+            echo "- Repository permission: read-only"
+            echo "- Repository secrets: not exposed to this job"
+            echo "- Cloudflare/D1/deployment access: not configured"
+            echo "- Type-check and test step results are recorded above."
+          } >> "$GITHUB_STEP_SUMMARY"
