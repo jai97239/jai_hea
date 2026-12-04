@@ -45,4 +45,4 @@ binding = "ATLAS_TASKS"
 class_name = "AtlasTaskWorkflow"
 
 [triggers]
-crons = ["0 */2 * * *", "30 16 * * *"]
+crons = ["30 3,9,14 * * *", "30 16 * * *"]
