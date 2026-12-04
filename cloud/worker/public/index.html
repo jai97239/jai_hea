@@ -160,7 +160,7 @@
  });
  $("logoutButton").addEventListener("click",async()=>{try{await api("/api/logout",{method:"POST",body:"{}"});}catch(_){}showLogin("You have signed out.");});
  document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>switchView(button.dataset.view)));
- function switchView(view){document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));$("view-"+view).classList.remove("hidden");if(view==="memory")loadMemory();if(view==="reports")loadReports();if(view==="missions"){loadMissions();loadCodeProposals();}}
+ function switchView(view){document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));$("view-"+view).classList.remove("hidden");if(view==="memory")loadMemory();if(view==="reports")loadReports();if(view==="missions"){loadMissions();loadCodeProposals();}if(view==="cloud")loadCloudResources();}
  function addBubble(target,role,text){const node=document.createElement("div");node.className="bubble "+(role==="user"?"user":"atlas");const who=document.createElement("div");who.className="who";who.textContent=role==="user"?"YOU":"ATLAS";const body=document.createElement("div");body.textContent=text;node.append(who,body);target.append(node);target.scrollTop=target.scrollHeight;}
  async function loadConversationHistory(){
    const picker=$("conversationPicker");if(!picker)return;
