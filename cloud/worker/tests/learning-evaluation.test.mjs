@@ -46,12 +46,15 @@ test("learning evaluation requires an experiment and measurable criterion", () =
 });
 
 
-test("dashboard status reports the actual two-hour schedule instead of the old 15-minute claim", () => {
+test("dashboard status reports the actual three daily research cycles and provider cooldown", () => {
   const source = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
-  assert.match(source, /Every two hours/);
-  assert.match(source, /22:00 India time/);
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(source, /09:00, 15:00 and 20:00 IST \(three daily cycles\)/);
+  assert.match(source, /provider_cooldowns/);
+  assert.match(source, /provider_health:/);
+  assert.match(html, /id="apiStatusBadge"/);
+  assert.match(html, /AI rate-limited/);
   assert.doesNotMatch(source, /Every 15 minutes/);
-  assert.doesNotMatch(source, /three cycles at 09:00, 15:00 and 20:00 IST/);
 });
 
 
