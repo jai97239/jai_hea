@@ -79,10 +79,13 @@ async function readJson(req: Request, maxBytes = 65536): Promise<any> {
 }
 async function enforceRateLimit(req: Request, env: Env, path: string): Promise<boolean> {
   const ip = req.headers.get("CF-Connecting-IP") || "unknown";
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  // Keep each endpoint's traffic in its own bucket so dashboard polling cannot
+  // consume the budget reserved for an explicit owner-triggered research run.
+  const routeKey = path + ":" + req.method.toUpperCase();
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip + "|" + routeKey));
   const clientKey = Array.from(new Uint8Array(digest).slice(0, 16)).map(x => x.toString(16).padStart(2, "0")).join("");
   const bucket = Math.floor(Date.now() / 60000);
-  const limit = path === "/api/login" ? 5 : path === "/api/cloud-resource-research" ? 2 : path === "/api/agent:POST" ? 12 : path === "/api/tasks:POST" ? 8 : path === "/api/tasks:GET" ? 120 : 60;
+  const limit = routeKey === "/api/login:POST" ? 5 : routeKey === "/api/cloud-resource-research:POST" ? 2 : routeKey === "/api/agent:POST" ? 12 : routeKey === "/api/tasks:POST" ? 8 : routeKey === "/api/tasks:GET" ? 120 : 60;
   const row = await env.DB.prepare("INSERT INTO request_limits(client_key,bucket,count) VALUES(?,?,1) ON CONFLICT(client_key,bucket) DO UPDATE SET count=count+1 RETURNING count")
     .bind(clientKey, bucket).first<{ count: number }>();
   return Number(row?.count || 0) <= limit;
