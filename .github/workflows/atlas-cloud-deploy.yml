@@ -49,6 +49,8 @@ jobs:
       - run: npx wrangler types
       - run: npm run typecheck
       - run: npm test
+      - name: Verify Cloudflare token and account
+        run: node scripts/verify-cloudflare-auth.mjs
       - name: Create or reuse free D1 database
         run: node scripts/bootstrap-d1.mjs
       - name: Apply all database migrations
