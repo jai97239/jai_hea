@@ -265,3 +265,11 @@ test("agent reports actual evidence counters for independent evaluation", () => 
   assert.match(source, /evidence: \{ searchCalls, fetchedPages: fetchedPageUrls\.length, repoFilesRead, learningNotesSaved \}/);
   assert.match(source, /slice\(0, 18000\)/);
 });
+
+
+test("plain scheduled reports disable tool calling so reports cannot terminate on ignored tool requests", () => {
+  const source = readFileSync(new URL("../src/agent.ts", import.meta.url), "utf8");
+  assert.match(source, /callModel\(env, messages as Message\[\], task, false\)/);
+  assert.match(source, /allowTools \? \{ tools: toolDefinitions/);
+  assert.match(source, /allowTools \? \{ tools: toolDefinitions\.map/);
+});
