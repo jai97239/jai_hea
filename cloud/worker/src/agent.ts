@@ -483,7 +483,7 @@ async function fetchRepoFile(path: string): Promise<{ title: string; url: string
     throw new Error("GitHub did not return a supported file with a verified blob SHA");
   }
   if (Number(file.size || 0) > 50000) throw new Error("Repository file exceeds the 50 KB reader limit");
-  const binary = atob(file.content.replace(/\\s/g, ""));
+  const binary = atob(file.content.replace(/\s/g, ""));
   const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
   const content = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
   if (!content.trim()) throw new Error("Repository file is empty or unreadable");
