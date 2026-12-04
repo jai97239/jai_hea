@@ -46,6 +46,7 @@ export async function runResearchCycle(env: Env) {
   const evaluation = cycleKind === "self_development" ? evaluateLearningCycle({
     answer: result.answer,
     searchCalls: result.evidence.searchCalls,
+    searchResults: result.evidence.searchResults,
     fetchedPages: result.evidence.fetchedPages,
     repoFilesRead: result.evidence.repoFilesRead,
     learningNotesSaved: result.evidence.learningNotesSaved
