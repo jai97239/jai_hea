@@ -589,19 +589,29 @@ export async function runAgent(env: Env, userText: string, conversationId: strin
       }
       seenQueries.add(key);
       searchCalls++;
-      const found = await searchWeb(env, query);
-      for (const source of found.results) {
-        if (source.url && !seenSources.has(source.url)) {
-          seenSources.add(source.url);
-          sources.push(source);
+      try {
+        const found = await searchWeb(env, query);
+        for (const source of found.results) {
+          if (source.url && !seenSources.has(source.url)) {
+            seenSources.add(source.url);
+            sources.push(source);
+          }
         }
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          name: call.name,
+          content: JSON.stringify({ provider: found.provider, note: found.note, results: found.results })
+        });
+      } catch (error) {
+        // A search-provider outage must not crash the entire owner conversation.
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          name: call.name,
+          content: JSON.stringify({ error: error instanceof Error ? error.message : "Web search failed", results: [] })
+        });
       }
-      messages.push({
-        role: "tool",
-        tool_call_id: call.id,
-        name: call.name,
-        content: JSON.stringify({ provider: found.provider, note: found.note, results: found.results })
-      });
     }
     if (messages.length > 28) {
       const system = messages[0];
