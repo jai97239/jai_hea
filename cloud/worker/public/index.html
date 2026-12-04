@@ -321,7 +321,7 @@
    plan.ranked.forEach((item,index)=>{
      const card=document.createElement("div");card.className="listitem";
      const title=document.createElement("strong");title.textContent=(index+1)+". "+item.resource.provider+" · "+item.resource.service+" — "+item.score+"/100";card.append(title);
-     const detail=document.createElement("div");detail.className="small";detail.textContent="Pricing "+item.breakdown.pricing+"/30 · billing "+item.breakdown.billing+"/10 · region "+item.breakdown.region+"/10 · idle "+item.breakdown.idle+"/10 · portability "+item.breakdown.portability+"/15 · evidence "+item.breakdown.evidence+"/20";card.append(detail);
+     const detail=document.createElement("div");detail.className="small";detail.textContent="Pricing "+item.breakdown.pricing+"/30 · billing "+item.breakdown.billing+"/10 · region "+item.breakdown.region+"/15 · idle "+item.breakdown.idle+"/10 · portability "+item.breakdown.portability+"/15 · evidence "+item.breakdown.evidence+"/20";card.append(detail);
      const facts=document.createElement("p");facts.textContent="Strengths: "+(item.strengths.join("; ")||"None recorded")+". Risks: "+(item.risks.join("; ")||"No recorded gaps");card.append(facts);
      const source=document.createElement("a");source.href=item.resource.source_url;source.target="_blank";source.rel="noopener noreferrer";source.textContent="Open source evidence";card.append(source);out.append(card);
    });
