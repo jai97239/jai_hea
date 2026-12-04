@@ -171,7 +171,7 @@
  const api=async(path,options={})=>{
    const response=await fetch(path,{...options,credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})}});
    const data=await response.json().catch(()=>({error:"Unexpected server response"}));
-   if(!response.ok)throw new Error(data.error||("Request failed ("+response.status+")"));
+   if(!response.ok){const detail=data.error||("Request failed ("+response.status+")");const diagnostic=[data.code,data.request_id?"Request ID: "+data.request_id:""].filter(Boolean).join(" · ");throw new Error(detail+(diagnostic?" ["+diagnostic+"]":""));}
    return data;
  };
  let activeConversationId="";
