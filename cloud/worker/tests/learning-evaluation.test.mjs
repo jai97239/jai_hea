@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateLearningCycle } from "../src/continuous.ts";
+import { evaluateLearningCycle } from "../src/learning-evaluation.ts";
 import { readFileSync } from "node:fs";
 
 const complete = {
