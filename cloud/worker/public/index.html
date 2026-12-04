@@ -83,7 +83,13 @@
             <div class="listitem">✓ Microphone starts only after your tap and browser permission</div>
           </div>
         </div>
-        <div class="card span-12"><div class="card-head"><h2>Recent activity</h2><button class="action" id="refreshButton">Refresh</button></div><div id="activity" class="list"><div class="listitem">Your private workspace is ready to connect to the cloud API.</div></div></div>
+        <div class="card span-12">
+          <div class="card-head"><h2>ATLAS cloud activity</h2><span class="tag" id="selfDevBadge">Checking cloud</span></div>
+          <div style="display:flex;align-items:center;gap:12px;margin:4px 0 12px"><div id="selfDevPulse" style="width:10px;height:10px;border-radius:50%;background:#66809d;box-shadow:0 0 0 5px #66809d22"></div><div><div id="selfDevState" style="font-weight:750">Checking scheduled activity…</div><div class="small" id="selfDevDetail">Reading execution records from the cloud database.</div></div></div>
+          <div id="activity" class="list"><div class="listitem">Waiting for cloud activity records…</div></div>
+          <div class="small" style="margin-top:10px">Shows recorded execution events, not just scheduled times. A scheduled time alone is not proof that a run happened.</div>
+          <div style="margin-top:12px"><button class="action" id="refreshButton">Refresh activity</button></div>
+        </div>
       </div>
     </section>
     <section id="view-chat" class="view hidden"><h2 class="section-title">Ask ATLAS</h2><p class="muted">Research, reason, plan and work through the cloud agent.</p><div class="card"><div id="chatFeed2" class="feed" aria-live="polite"></div><form id="chatForm2" class="composer" style="margin-top:15px"><textarea id="message2" placeholder="What should ATLAS work on?" rows="2" required></textarea><button class="primary" type="submit">Send ↗</button></form></div></section>
@@ -140,7 +146,26 @@
  async function createMission(text,resultEl,button){if(!text.trim())return;if(button)button.disabled=true;resultEl.textContent="Queuing your mission…";try{const r=await api("/api/tasks",{method:"POST",body:JSON.stringify({goal:text.trim()})});resultEl.textContent="Mission queued · ID "+r.task_id+" · Status: "+r.status;}catch(error){resultEl.textContent=error.message;}finally{if(button)button.disabled=false;}}
  $("missionForm").addEventListener("submit",e=>{e.preventDefault();createMission($("mission").value,$("missionResult"),$("missionButton"));});
  $("missionForm2").addEventListener("submit",e=>{e.preventDefault();createMission($("mission2").value,$("missionResult2"),e.submitter);});
- async function loadDashboard(){try{const s=await api("/api/status");$("providerText").textContent="OpenRouter: "+(s.providers.openrouter?"configured":"not configured")+" · Workers AI: "+(s.providers.workers_ai?"enabled":"off");$("workflowStatus").textContent=s.providers.durable_workflows?"Available":"Not configured";$("connection").textContent=s.control&&s.control.enabled?"Cloud connected":"Owner stopped";$("controlState").textContent=s.control&&s.control.enabled?"Enabled":"STOPPED";$("emergencyButton").textContent=s.control&&s.control.enabled?"Emergency stop":"Resume ATLAS";$("emergencyButton").style.borderColor=s.control&&s.control.enabled?"#a34a61":"#2b806d";$("emergencyButton").style.color=s.control&&s.control.enabled?"#ff9cab":"#8cebd3";$("modelName").textContent=s.models.general||"ATLAS Cloud";$("activity").innerHTML="";const items=["Research schedule: "+(s.free_policy.research_schedule||"not configured"),"Background workflow: "+(s.providers.durable_workflows?"configured":"not configured"),"Last status check: "+new Date(s.checked_at).toLocaleString()];items.forEach(t=>{const el=document.createElement("div");el.className="listitem";el.textContent=t;$("activity").append(el);});}catch(error){$("connection").textContent="API unavailable";$("providerText").textContent=error.message;} }
+ async function loadActivity(){
+   try{
+     const data=await api("/api/activity");
+     const events=data.events||[];
+     const started=events.find(e=>e.event_type==="research_cycle_started");
+     const completed=events.find(e=>e.event_type==="self_development_cycle_completed"||e.event_type==="research_cycle");
+     const failed=events.find(e=>e.event_type==="research_cycle_failure");
+     const isRunning=!!(started&&(!completed||new Date(started.created_at)>new Date(completed.created_at))&&(!failed||new Date(started.created_at)>new Date(failed.created_at)));
+     let isSelf=false;try{isSelf=JSON.parse(started?.detail||"{}").kind==="self_development";}catch(_){}
+     $("selfDevPulse").style.background=isRunning?"#48d6ad":"#66809d";
+     $("selfDevPulse").style.boxShadow=isRunning?"0 0 0 6px #48d6ad22":"0 0 0 5px #66809d22";
+     $("selfDevBadge").textContent=isRunning?(isSelf?"SELF-DISCOVERY RUNNING":"OWNER RESEARCH RUNNING"):(data.self_development&&data.self_development.enabled?"SCHEDULED":"PAUSED");
+     $("selfDevState").textContent=isRunning?(isSelf?"ATLAS is researching itself in the cloud":"ATLAS is working on the active owner focus"):(completed?"Last recorded cycle completed":"Waiting for a recorded research cycle");
+     $("selfDevDetail").textContent=isRunning?"Started "+new Date(started.created_at).toLocaleString()+" · waiting for completion record":("Next self-development slot: "+(data.self_development&&data.self_development.next_run_at?new Date(data.self_development.next_run_at).toLocaleString():"not yet scheduled"));
+     const box=$("activity");box.innerHTML="";
+     if(!events.length){const el=document.createElement("div");el.className="listitem";el.textContent="No execution events recorded yet. This is not evidence of a completed cycle.";box.append(el);}
+     events.slice(0,8).forEach(e=>{const el=document.createElement("div");el.className="listitem";let detail=e.detail||"";try{const p=JSON.parse(detail);detail=(p.kind||"").replaceAll("_"," ")+" "+(p.provider||"")+(p.source_count!==undefined?" · "+p.source_count+" sources":"");}catch(_){}el.textContent=e.event_type.replaceAll("_"," ")+" · "+new Date(e.created_at).toLocaleString()+(detail.trim()?" · "+detail.slice(0,180):"");box.append(el);});
+   }catch(error){$("selfDevState").textContent="Activity feed unavailable";$("selfDevDetail").textContent=error.message;}
+ }
+ async function loadDashboard(){try{const s=await api("/api/status");$("providerText").textContent="OpenRouter: "+(s.providers.openrouter?"configured":"not configured")+" · Workers AI: "+(s.providers.workers_ai?"enabled":"off");$("workflowStatus").textContent=s.providers.durable_workflows?"Available":"Not configured";$("connection").textContent=s.control&&s.control.enabled?"Cloud connected":"Owner stopped";$("controlState").textContent=s.control&&s.control.enabled?"Enabled":"STOPPED";$("emergencyButton").textContent=s.control&&s.control.enabled?"Emergency stop":"Resume ATLAS";$("emergencyButton").style.borderColor=s.control&&s.control.enabled?"#a34a61":"#2b806d";$("emergencyButton").style.color=s.control&&s.control.enabled?"#ff9cab":"#8cebd3";$("modelName").textContent=s.models.general||"ATLAS Cloud";$("activity").innerHTML="";await loadActivity();}catch(error){$("connection").textContent="API unavailable";$("providerText").textContent=error.message;} }
  async function loadMemory(){try{const rows=await api("/api/memory");$("memoryList").innerHTML="";if(!rows.length){$("memoryList").textContent="No saved memories yet.";return;}rows.forEach(row=>{const el=document.createElement("div");el.className="listitem";el.textContent="["+row.kind+"] "+row.content+" · "+new Date(row.created_at).toLocaleDateString();$("memoryList").append(el);});}catch(e){$("memoryList").textContent=e.message;}}
  async function loadReports(){try{const rows=await api("/api/reports");$("reportList").innerHTML="";if(!rows.length){$("reportList").textContent="No reports yet. Scheduled reports will appear here after the cloud deployment is configured.";return;}rows.forEach(row=>{const el=document.createElement("div");el.className="listitem";el.textContent=(row.report_date||"Report")+" · "+(row.summary||row.content||JSON.stringify(row));$("reportList").append(el);});}catch(e){$("reportList").textContent=e.message;}}
  $("emergencyButton").addEventListener("click",async()=>{
@@ -152,7 +177,8 @@
    catch(error){$("connection").textContent=error.message;}
    finally{$("emergencyButton").disabled=false;}
  });
- $("refreshButton").addEventListener("click",loadDashboard);
+ $("refreshButton").addEventListener("click",loadActivity);
+ setInterval(loadActivity,15000);
  let recognition=null, listening=false;
  $("micButton").addEventListener("click",()=>{
    const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
