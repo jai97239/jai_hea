@@ -284,6 +284,30 @@ export default {
         const rows = await env.DB.prepare("SELECT * FROM daily_reports ORDER BY report_date DESC LIMIT 30").all();
         return cors(req,env,json(rows.results || []));
       }
+      if (url.pathname === "/api/cloud-resources" && req.method === "GET") {
+        const rows = await env.DB.prepare("SELECT * FROM cloud_resources ORDER BY verified_at DESC, provider ASC LIMIT 200").all();
+        return cors(req,env,json(rows.results || []));
+      }
+      if (url.pathname === "/api/cloud-resources" && req.method === "POST") {
+        const b = await readJson(req,12000) as Record<string,unknown>;
+        const required = ["provider","service","category","pricing_model","source_url"];
+        for (const key of required) if (typeof b[key] !== "string" || !(b[key] as string).trim()) return cors(req,env,json({error:key+" is required"},400));
+        const provider=(b.provider as string).trim().slice(0,120), service=(b.service as string).trim().slice(0,160);
+        const category=(b.category as string).trim(), pricing=(b.pricing_model as string).trim();
+        if (!["compute","storage","database","inference","hosting","network","backup","other"].includes(category)) return cors(req,env,json({error:"Invalid resource category"},400));
+        if (!["always_free","trial_credit","paid","unknown"].includes(pricing)) return cors(req,env,json({error:"Invalid pricing model"},400));
+        let source: URL;
+        try { source=new URL((b.source_url as string).trim()); } catch { return cors(req,env,json({error:"source_url must be a valid HTTPS URL"},400)); }
+        if (source.protocol !== "https:" || source.username || source.password) return cors(req,env,json({error:"source_url must be a public HTTPS URL"},400));
+        const clean=(v:unknown,max:number)=>typeof v==="string"?v.trim().slice(0,max):"";
+        const billing=b.billing_required===true;
+        const now=new Date().toISOString(), id=crypto.randomUUID();
+        await env.DB.prepare("INSERT INTO cloud_resources(id,provider,service,category,pricing_model,free_limit,region,billing_required,idle_policy,portability,source_url,verified_at,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+          .bind(id,provider,service,category,pricing,clean(b.free_limit,1000),clean(b.region,200),billing?1:0,clean(b.idle_policy,500),clean(b.portability,1000),source.toString(),clean(b.verified_at,40)||now,clean(b.notes,2000),now,now).run();
+        await env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES('cloud_resource_added',?,?)")
+          .bind(JSON.stringify({id,provider,service,pricing_model:pricing}),now).run();
+        return cors(req,env,json({saved:true,id,verified_at:clean(b.verified_at,40)||now},201));
+      }
       if (url.pathname === "/api/code-proposals" && req.method === "GET") {
         const rows = await env.DB.prepare("SELECT id,title,summary,target_path,base_ref,base_sha,rationale,test_plan,risk_level,status,created_by,created_at,reviewed_at,review_note FROM code_proposals ORDER BY created_at DESC LIMIT 50").all();
         return cors(req,env,json(rows.results || []));

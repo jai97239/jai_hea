@@ -39,6 +39,7 @@
       <button data-view="missions"><span>◷</span><span>Missions</span></button>
       <button data-view="memory"><span>⌘</span><span>Memory</span></button>
       <button data-view="reports"><span>▤</span><span>Reports</span></button>
+      <button data-view="cloud"><span>☁</span><span>Cloud resources</span></button>
     </nav>
     <div class="side-bottom owner-card">
       <div class="eyebrow">Owner control</div>
@@ -98,6 +99,37 @@
     </section>
     <section id="view-chat" class="view hidden"><h2 class="section-title">Ask ATLAS</h2><p class="muted">Research, reason, plan and work through the cloud agent.</p><div class="card"><div id="chatFeed2" class="feed" aria-live="polite"></div><form id="chatForm2" class="composer" style="margin-top:15px"><textarea id="message2" placeholder="What should ATLAS work on?" rows="2" required></textarea><button class="primary" type="submit">Send ↗</button></form></div></section>
     <section id="view-missions" class="view hidden"><h2 class="section-title">Missions</h2><p class="muted">Create durable cloud tasks and inspect their live status and results.</p><div class="card"><form id="missionForm2"><div class="field"><label for="mission2">MISSION OBJECTIVE</label><textarea id="mission2" rows="3" style="width:100%;border:1px solid var(--line);border-radius:13px;background:#091322;color:var(--text);padding:13px" required></textarea></div><button class="primary">Create mission</button></form><div id="missionResult2" class="small"></div></div><div class="card" style="margin-top:16px"><div class="card-head"><h3>Mission activity</h3><button class="action" id="refreshMissions">Refresh</button></div><div id="missionList" class="list">Loading missions…</div><div class="small" style="margin-top:10px">Statuses and results are read from the cloud task database.</div></div><div class="card" style="margin-top:16px"><div class="card-head"><h3>Code proposals</h3><button class="action" id="refreshProposals">Refresh</button></div><p class="small">ATLAS can submit single-file patches for your review. Approval records your decision only; it does not apply code or deploy.</p><div id="proposalList" class="list">Loading proposals…</div></div></section>
+    <section id="view-cloud" class="view hidden">
+      <h2 class="section-title">Cloud Resource &amp; Continuity Planner</h2>
+      <p class="muted">Maintain a source-backed inventory of infrastructure options. This planner records research; it does not provision, migrate, or copy data.</p>
+      <div class="grid">
+        <div class="card span-12">
+          <div class="card-head"><h2>Add a researched resource</h2><span class="tag warn">Owner-managed evidence</span></div>
+          <form id="cloudResourceForm">
+            <div class="grid">
+              <div class="span-6 field"><label for="crProvider">PROVIDER</label><input id="crProvider" maxlength="120" required placeholder="e.g. Cloudflare"></div>
+              <div class="span-6 field"><label for="crService">SERVICE</label><input id="crService" maxlength="160" required placeholder="e.g. Workers"></div>
+              <div class="span-6 field"><label for="crCategory">CATEGORY</label><select id="crCategory" class="action"><option value="compute">Compute</option><option value="storage">Storage</option><option value="database">Database</option><option value="inference">Inference</option><option value="hosting">Hosting</option><option value="network">Network</option><option value="backup">Backup</option><option value="other">Other</option></select></div>
+              <div class="span-6 field"><label for="crPricing">PRICING MODEL</label><select id="crPricing" class="action"><option value="always_free">Always-free quota</option><option value="trial_credit">Trial / credits</option><option value="paid">Paid</option><option value="unknown">Unknown / needs verification</option></select></div>
+              <div class="span-6 field"><label for="crLimit">FREE LIMIT / COST NOTES</label><input id="crLimit" maxlength="1000" placeholder="Quota, duration, or pricing detail"></div>
+              <div class="span-6 field"><label for="crRegion">REGION / AVAILABILITY</label><input id="crRegion" maxlength="200" placeholder="Available regions or restrictions"></div>
+              <div class="span-6 field"><label for="crIdle">IDLE / RECLAMATION POLICY</label><input id="crIdle" maxlength="500" placeholder="Sleep, scale-to-zero, reclaim rules"></div>
+              <div class="span-6 field"><label for="crPortability">PORTABILITY NOTES</label><input id="crPortability" maxlength="1000" placeholder="Export format, APIs, lock-in"></div>
+              <div class="span-6 field"><label for="crSource">OFFICIAL SOURCE URL</label><input id="crSource" type="url" maxlength="2000" required placeholder="https://docs.provider.com/pricing"></div>
+              <div class="span-6 field"><label for="crVerified">VERIFIED DATE</label><input id="crVerified" type="date"></div>
+              <div class="span-12 field"><label for="crNotes">RISKS / NOTES</label><textarea id="crNotes" rows="2" maxlength="2000" placeholder="Billing account requirement, egress, ToS, caveats…"></textarea></div>
+            </div>
+            <label style="display:flex;gap:9px;align-items:center;margin:8px 0 16px"><input id="crBilling" type="checkbox"> Billing account required</label>
+            <button class="primary" id="crSave">Save resource record</button><span class="small" id="crStatus" style="margin-left:12px"></span>
+          </form>
+        </div>
+        <div class="card span-12">
+          <div class="card-head"><h2>Resource inventory</h2><button class="action" id="refreshCloudResources">Refresh</button></div>
+          <div id="cloudResourceList" class="list"><div class="listitem">Loading saved resources…</div></div>
+          <div class="small" style="margin-top:12px">Records are owner-entered evidence, not live provider monitoring. Recheck official terms, quotas and pricing before making decisions.</div>
+        </div>
+      </div>
+    </section>
     <section id="view-memory" class="view hidden"><h2 class="section-title">Long-term memory</h2><p class="muted">Review saved non-sensitive project context and preferences.</p><div class="card"><div id="memoryList" class="list">Loading memory…</div></div></section>
     <section id="view-reports" class="view hidden"><h2 class="section-title">Research reports</h2><p class="muted">Review scheduled research and nightly summaries when available.</p><div class="card"><div id="reportList" class="list">Loading reports…</div></div></section>
     <div class="footer-note">ATLAS is under active development. The dashboard only shows capabilities actually connected to this deployment; unavailable features are not represented as completed.</div>
@@ -128,7 +160,7 @@
  });
  $("logoutButton").addEventListener("click",async()=>{try{await api("/api/logout",{method:"POST",body:"{}"});}catch(_){}showLogin("You have signed out.");});
  document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>switchView(button.dataset.view)));
- function switchView(view){document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));$("view-"+view).classList.remove("hidden");if(view==="memory")loadMemory();if(view==="reports")loadReports();if(view==="missions"){loadMissions();loadCodeProposals();}}
+ function switchView(view){document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));$("view-"+view).classList.remove("hidden");if(view==="memory")loadMemory();if(view==="reports")loadReports();if(view==="missions"){loadMissions();loadCodeProposals();}if(view==="cloud")loadCloudResources();}
  function addBubble(target,role,text){const node=document.createElement("div");node.className="bubble "+(role==="user"?"user":"atlas");const who=document.createElement("div");who.className="who";who.textContent=role==="user"?"YOU":"ATLAS";const body=document.createElement("div");body.textContent=text;node.append(who,body);target.append(node);target.scrollTop=target.scrollHeight;}
  async function loadConversationHistory(){
    const picker=$("conversationPicker");if(!picker)return;
@@ -223,6 +255,35 @@
    }catch(error){$("selfDevState").textContent="Activity feed unavailable";$("selfDevDetail").textContent=error.message;}
  }
  async function loadDashboard(){try{const s=await api("/api/status");$("providerText").textContent="OpenRouter: "+(s.providers.openrouter?"configured":"not configured")+" · Workers AI: "+(s.providers.workers_ai?"enabled":"off");$("workflowStatus").textContent=s.providers.durable_workflows?"Available":"Not configured";$("connection").textContent=s.control&&s.control.enabled?"Cloud connected":"Owner stopped";$("controlState").textContent=s.control&&s.control.enabled?"Enabled":"STOPPED";$("emergencyButton").textContent=s.control&&s.control.enabled?"Emergency stop":"Resume ATLAS";$("emergencyButton").style.borderColor=s.control&&s.control.enabled?"#a34a61":"#2b806d";$("emergencyButton").style.color=s.control&&s.control.enabled?"#ff9cab":"#8cebd3";$("modelName").textContent=s.models.general||"ATLAS Cloud";$("activity").innerHTML="";await loadActivity();}catch(error){$("connection").textContent="API unavailable";$("providerText").textContent=error.message;} }
+ async function loadCloudResources(){
+   const list=$("cloudResourceList");if(!list)return;
+   try{
+     const rows=await api("/api/cloud-resources");list.innerHTML="";
+     if(!rows.length){list.textContent="No resources recorded yet. Add an option with its official source and verification date.";return;}
+     rows.forEach(r=>{
+       const item=document.createElement("div");item.className="listitem";
+       const head=document.createElement("div");head.style.display="flex";head.style.justifyContent="space-between";head.style.gap="12px";
+       const name=document.createElement("strong");name.textContent=r.provider+" · "+r.service;
+       const tag=document.createElement("span");tag.className="tag";tag.textContent=({always_free:"ALWAYS-FREE",trial_credit:"TRIAL / CREDITS",paid:"PAID",unknown:"UNVERIFIED"})[r.pricing_model]||r.pricing_model;
+       head.append(name,tag);item.append(head);
+       const meta=document.createElement("div");meta.className="small";meta.textContent=r.category+" · "+(r.region||"Region not recorded")+" · verified "+(r.verified_at||"date unknown")+(r.billing_required?" · billing account required":"");item.append(meta);
+       const facts=[r.free_limit&&"Quota / cost: "+r.free_limit,r.idle_policy&&"Idle policy: "+r.idle_policy,r.portability&&"Portability: "+r.portability,r.notes&&"Risks: "+r.notes].filter(Boolean);
+       facts.forEach(f=>{const p=document.createElement("p");p.textContent=f;item.append(p);});
+       const link=document.createElement("a");link.href=r.source_url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open official source ↗";link.style.color="#83caff";link.style.display="inline-block";link.style.marginTop="7px";item.append(link);
+       list.append(item);
+     });
+   }catch(error){list.textContent="Could not load resource inventory: "+error.message;}
+ }
+ $("cloudResourceForm").addEventListener("submit",async e=>{
+   e.preventDefault();const button=$("crSave"),status=$("crStatus");button.disabled=true;status.textContent="Saving…";
+   const value=id=>$(id).value.trim();
+   try{
+     await api("/api/cloud-resources",{method:"POST",body:JSON.stringify({provider:value("crProvider"),service:value("crService"),category:value("crCategory"),pricing_model:value("crPricing"),free_limit:value("crLimit"),region:value("crRegion"),idle_policy:value("crIdle"),portability:value("crPortability"),source_url:value("crSource"),verified_at:value("crVerified"),billing_required:$("crBilling").checked,notes:value("crNotes")})});
+     status.textContent="Saved.";e.target.reset();await loadCloudResources();
+   }catch(error){status.textContent=error.message;}
+   finally{button.disabled=false;}
+ });
+ $("refreshCloudResources").addEventListener("click",loadCloudResources);
  async function loadMemory(){try{const rows=await api("/api/memory");$("memoryList").innerHTML="";if(!rows.length){$("memoryList").textContent="No saved memories yet.";return;}rows.forEach(row=>{const el=document.createElement("div");el.className="listitem";el.textContent="["+row.kind+"] "+row.content+" · "+new Date(row.created_at).toLocaleDateString();$("memoryList").append(el);});}catch(e){$("memoryList").textContent=e.message;}}
  async function loadReports(){try{const rows=await api("/api/reports");$("reportList").innerHTML="";if(!rows.length){$("reportList").textContent="No reports yet. Scheduled reports will appear here after the cloud deployment is configured.";return;}rows.forEach(row=>{const el=document.createElement("div");el.className="listitem";el.textContent=(row.report_date||"Report")+" · "+(row.summary||row.content||JSON.stringify(row));$("reportList").append(el);});}catch(e){$("reportList").textContent=e.message;}}
  $("emergencyButton").addEventListener("click",async()=>{
