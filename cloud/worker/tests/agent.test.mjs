@@ -184,7 +184,7 @@ test("independent learning engine rotates curriculum with a bounded daily budget
   assert.match(source, /repo_read_file/);
   assert.match(source, /web_search and web_fetch/);
   assert.match(source, /save_learning/);
-  assert.match(source, /cyclesToday >= 6/);
+  assert.match(source, /cyclesToday >= 3/);
   assert.match(source, /total_cycles=total_cycles\+1/);
   assert.match(source, /2 \* 60 \* 60 \* 1000/);
   assert.match(source, /learning_saved/);
