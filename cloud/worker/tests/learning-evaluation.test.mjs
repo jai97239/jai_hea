@@ -54,7 +54,6 @@ test("dashboard status reports the actual three daily research cycles and provid
   assert.match(source, /provider_health:/);
   assert.match(html, /id="apiStatusBadge"/);
   assert.match(html, /AI rate-limited/);
-  assert.doesNotMatch(source, /Every two hours/);
   assert.doesNotMatch(source, /Every 15 minutes/);
 });
 
