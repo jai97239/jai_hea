@@ -137,7 +137,7 @@ export default {
       try {
         if (req.headers.get("Origin") !== url.origin) return cors(req,env,json({error:"Request origin rejected"},403));
         if (!(req.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) return cors(req,env,json({error:"JSON content type required"},415));
-        if (!(await enforceRateLimit(req,env,url.pathname + ":" + req.method))) return cors(req,env,json({error:"Too many login attempts. Try again in a minute."},429));
+        if (!(await enforceRateLimit(req,env,url.pathname))) return cors(req,env,json({error:"Too many login attempts. Try again in a minute."},429));
         if (!env.ATLAS_OWNER_PASSWORD || env.ATLAS_OWNER_PASSWORD.length < 16) return cors(req,env,json({error:"Owner login is not configured. Set ATLAS_OWNER_PASSWORD in Cloudflare secrets."},503));
         const body = await readJson(req,4096) as {password?:unknown};
         const password = typeof body.password === "string" ? body.password : "";
