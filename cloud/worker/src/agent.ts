@@ -464,6 +464,32 @@ async function fetchPage(rawUrl: string): Promise<{ title: string; url: string; 
   return { title, url: current.toString(), content };
 }
 
+async function fetchRepoFile(path: string): Promise<{ title: string; url: string; content: string; sha: string }> {
+  const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+  const url = "https://api.github.com/repos/jai97239/jai_hea/contents/" + encodedPath + "?ref=atlas-release-validation";
+  const response = await fetch(url, {
+    method: "GET",
+    redirect: "error",
+    signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+    headers: {
+      "Accept": "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "ATLAS-Repository-Reader"
+    }
+  });
+  if (!response.ok) throw new Error("GitHub repository read failed with HTTP " + response.status);
+  const file = await response.json() as { name?: string; path?: string; sha?: string; size?: number; encoding?: string; content?: string; html_url?: string; type?: string };
+  if (file.type !== "file" || file.encoding !== "base64" || !file.content || !/^[a-f0-9]{40}$/i.test(file.sha || "")) {
+    throw new Error("GitHub did not return a supported file with a verified blob SHA");
+  }
+  if (Number(file.size || 0) > 50000) throw new Error("Repository file exceeds the 50 KB reader limit");
+  const binary = atob(file.content.replace(/\\s/g, ""));
+  const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+  const content = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  if (!content.trim()) throw new Error("Repository file is empty or unreadable");
+  return { title: file.name || path.split("/").pop() || path, url: file.html_url || ("https://github.com/jai97239/jai_hea/blob/atlas-release-validation/" + path), content, sha: file.sha! };
+}
+
 async function recall(env: Env, query: string): Promise<Array<{ content: string; source: string; created_at: string }>> {
   const search = buildMemorySearchQuery(query);
   const matching = search
@@ -626,7 +652,7 @@ export async function runAgent(env: Env, userText: string, conversationId: strin
         seenUrls.add(url);
         repoReadCalls++;
         try {
-          const page = await fetchPage(url);
+          const page = await fetchRepoFile(path);
           if (!seenSources.has(page.url)) {
             seenSources.add(page.url);
             sources.push({ title: "ATLAS source: " + path, url: page.url, snippet: page.content });
