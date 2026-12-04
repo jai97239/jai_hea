@@ -147,6 +147,8 @@ test("code proposal tool stores proposals but does not execute or publish them",
   assert.match(source, /INSERT INTO code_proposals/);
   assert.match(source, /No GitHub file, branch, pull request, test runner, or deployment was changed/);
   assert.match(source, /protectedContent/);
+  assert.match(source, /repoFileShas\.get\(targetPath\) !== baseSha/);
+  assert.match(source, /singleFilePatch/);
   assert.match(source, /!\/\^\[a-f0-9\]\{40\}\$\/i\.test\(baseSha\)/);
 });
 
