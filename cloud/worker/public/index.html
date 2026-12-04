@@ -49,7 +49,7 @@
       <div class="hero"><div><div class="eyebrow">Command centre</div><h1>Good to see you.</h1><p>Give ATLAS a goal. It will plan, research and report what it can verify.</p></div><div class="tag good">Owner session active</div></div>
       <div class="grid">
         <div class="card span-8">
-          <div class="card-head"><h2>Talk to ATLAS</h2><span class="tag">Cloud agent</span></div>
+          <div class="card-head"><h2>Talk to ATLAS</h2><select id="conversationPicker" class="action" aria-label="Previous conversations" style="max-width:48%"><option value="">Loading history…</option></select></div>
           <div id="chatFeed" class="feed" aria-live="polite"><div class="bubble atlas"><div class="who">ATLAS</div>I'm online. Tell me what you want to accomplish.</div></div>
           <form id="chatForm" class="composer" style="margin-top:15px">
             <textarea id="message" placeholder="Ask, research, plan or build something..." rows="2" required></textarea>
@@ -102,7 +102,8 @@
    if(!response.ok)throw new Error(data.error||("Request failed ("+response.status+")"));
    return data;
  };
- function showApp(){ $("login").classList.add("hidden");$("app").classList.remove("hidden");loadDashboard(); }
+ let activeConversationId="";
+ function showApp(){ $("login").classList.add("hidden");$("app").classList.remove("hidden");loadDashboard();loadConversationHistory(); }
  function showLogin(message){ $("app").classList.add("hidden");$("login").classList.remove("hidden");if(message)$("loginError").textContent=message; }
  $("loginForm").addEventListener("submit",async e=>{
    e.preventDefault();const button=$("loginButton");button.disabled=true;$("loginError").textContent="";
@@ -114,9 +115,23 @@
  document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>switchView(button.dataset.view)));
  function switchView(view){document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));$("view-"+view).classList.remove("hidden");if(view==="memory")loadMemory();if(view==="reports")loadReports();}
  function addBubble(target,role,text){const node=document.createElement("div");node.className="bubble "+(role==="user"?"user":"atlas");const who=document.createElement("div");who.className="who";who.textContent=role==="user"?"YOU":"ATLAS";const body=document.createElement("div");body.textContent=text;node.append(who,body);target.append(node);target.scrollTop=target.scrollHeight;}
+ async function loadConversationHistory(){
+   const picker=$("conversationPicker");if(!picker)return;
+   try{const rows=await api("/api/conversations");picker.innerHTML="";
+     if(!rows.length){picker.add(new Option("No previous chats",""));activeConversationId="";return;}
+     rows.forEach(row=>picker.add(new Option(row.title+" · "+row.message_count+" messages",row.conversation_id)));
+     activeConversationId=rows[0].conversation_id;picker.value=activeConversationId;await loadConversation(activeConversationId);
+   }catch(error){picker.innerHTML="";picker.add(new Option("History unavailable",""));}
+ }
+ async function loadConversation(id){
+   if(!id)return;const data=await api("/api/conversations/"+encodeURIComponent(id));activeConversationId=id;
+   const feeds=[$("chatFeed"),$("chatFeed2")].filter(Boolean);
+   feeds.forEach(feed=>{feed.innerHTML="";data.messages.forEach(m=>addBubble(feed,m.role,m.content));});
+ }
+ $("conversationPicker").addEventListener("change",e=>{if(e.target.value)loadConversation(e.target.value).catch(err=>{$("voiceStatus").textContent="Could not load conversation: "+err.message;});});
  async function sendMessage(value,textarea,button){
    const text=value.trim();if(!text)return;const feeds=[$("chatFeed"),$("chatFeed2")].filter(Boolean);feeds.forEach(f=>addBubble(f,"user",text));textarea.value="";if(button)button.disabled=true;
-   try{const result=await api("/api/agent",{method:"POST",body:JSON.stringify({message:text})});feeds.forEach(f=>addBubble(f,"atlas",result.answer||"No response was returned."));}
+   try{const result=await api("/api/agent",{method:"POST",body:JSON.stringify({message:text,conversation_id:activeConversationId||undefined})});activeConversationId=result.conversation_id;const picker=$("conversationPicker");if(picker&&!Array.from(picker.options).some(o=>o.value===activeConversationId))picker.add(new Option(text.slice(0,90),activeConversationId));if(picker)picker.value=activeConversationId;feeds.forEach(f=>addBubble(f,"atlas",result.answer||"No response was returned."));}
    catch(error){feeds.forEach(f=>addBubble(f,"atlas","I couldn't complete that request: "+error.message));if(error.message==="Unauthorized")showLogin("Your session expired. Please sign in again.");}
    finally{if(button)button.disabled=false;}
  }
