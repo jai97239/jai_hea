@@ -2,6 +2,11 @@ name: ATLAS Isolated Sandbox Validation
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [atlas-release-validation]
+    paths:
+      - "cloud/worker/**"
+      - ".github/workflows/atlas-sandbox.yml"
   push:
     branches: [atlas-release-validation]
     paths:
