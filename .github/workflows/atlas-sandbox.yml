@@ -2,6 +2,11 @@ name: ATLAS Isolated Sandbox Validation
 
 on:
   workflow_dispatch:
+  push:
+    branches: [atlas-release-validation]
+    paths:
+      - "cloud/worker/**"
+      - ".github/workflows/atlas-sandbox.yml"
 
 # This workflow is deliberately separate from deployment.
 # It runs on a disposable GitHub-hosted runner with read-only repository access.
