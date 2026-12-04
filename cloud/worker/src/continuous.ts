@@ -1,31 +1,6 @@
 import { runAgent, runModel } from "./agent";
 import type { Env } from "./types";
-
-export type LearningCycleEvaluation = {
-  score: number;
-  passed: boolean;
-  checks: Array<{ id: string; passed: boolean; detail: string }>;
-};
-
-export function evaluateLearningCycle(input: {
-  answer: string;
-  searchCalls: number;
-  fetchedPages: number;
-  repoFilesRead: string[];
-  learningNotesSaved: number;
-}): LearningCycleEvaluation {
-  const answer = input.answer || "";
-  const checks = [
-    { id: "web_research", passed: input.searchCalls > 0, detail: input.searchCalls > 0 ? "A web search was attempted." : "No web search was recorded." },
-    { id: "source_fetch", passed: input.fetchedPages > 0, detail: input.fetchedPages > 0 ? input.fetchedPages + " page(s) were successfully fetched." : "No page was successfully fetched." },
-    { id: "repository_inspection", passed: input.repoFilesRead.length > 0, detail: input.repoFilesRead.length > 0 ? input.repoFilesRead.length + " repository file(s) were successfully read." : "No repository file was successfully read." },
-    { id: "learning_persisted", passed: input.learningNotesSaved > 0, detail: input.learningNotesSaved > 0 ? input.learningNotesSaved + " new learning note(s) were saved." : "No new learning note was saved." },
-    { id: "experiment_defined", passed: /\bexperiment\b/i.test(answer), detail: /\bexperiment\b/i.test(answer) ? "The report describes an experiment." : "The report does not describe an experiment." },
-    { id: "measurable_criterion", passed: /success criterion|measurable|measure(?:ment)?/i.test(answer), detail: /success criterion|measurable|measure(?:ment)?/i.test(answer) ? "The report includes a measurable success criterion." : "The report lacks a measurable success criterion." }
-  ];
-  const score = Math.round(checks.filter(check => check.passed).length / checks.length * 100);
-  return { score, passed: checks.every(check => check.passed), checks };
-}
+import { evaluateLearningCycle } from "./learning-evaluation";
 
 export async function runResearchCycle(env: Env) {
   const control = await env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
