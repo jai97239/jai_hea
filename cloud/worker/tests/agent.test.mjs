@@ -236,7 +236,7 @@ test("cloud resource planner renders owner-entered records without provisioning 
 test("DuckDuckGo parser handles standard and lite result links plus redirect URLs", () => {
   const html = `
     <div class="result results_links">
-      <a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.example.com%2Fpricing">Official pricing docs</a>
+      <a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.example.com%2Fpricing">Official pricing docs</a><div class="result__snippet">Primary pricing details</div>
       <a class="result-link" rel="nofollow" href="https://docs.example.com/free-tier">Lite free tier docs</a>
       <a class="result-link" href="https://docs.example.com/free-tier">Duplicate result</a>
     </div>`;
@@ -244,6 +244,7 @@ test("DuckDuckGo parser handles standard and lite result links plus redirect URL
   assert.equal(results.length, 2);
   assert.equal(results[0].url, "https://docs.example.com/pricing");
   assert.equal(results[0].title, "Official pricing docs");
+  assert.equal(results[0].snippet, "Primary pricing details");
   assert.equal(results[1].url, "https://docs.example.com/free-tier");
 });
 
