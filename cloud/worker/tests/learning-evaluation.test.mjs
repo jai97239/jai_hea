@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 const complete = {
   answer: "Experiment: compare two retrieval approaches. Measurable success criterion: improve citation accuracy to at least 90%.",
   searchCalls: 1,
+  searchResults: 2,
   fetchedPages: 1,
   repoFilesRead: ["cloud/worker/src/agent.ts"],
   learningNotesSaved: 1
@@ -51,4 +52,11 @@ test("dashboard status reports the actual two-hour schedule instead of the old 1
   assert.match(source, /22:00 India time/);
   assert.doesNotMatch(source, /Every 15 minutes/);
   assert.doesNotMatch(source, /three cycles at 09:00, 15:00 and 20:00 IST/);
+});
+
+
+test("learning evaluation fails when search runs but returns no usable results", () => {
+  const result = evaluateLearningCycle({ ...complete, searchResults: 0 });
+  assert.equal(result.passed, false);
+  assert.equal(result.checks.find(check => check.id === "web_research").passed, false);
 });
