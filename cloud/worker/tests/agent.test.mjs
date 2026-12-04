@@ -65,7 +65,7 @@ test("OpenRouter rate limits are persisted and surfaced as a recoverable API sta
   const agent = readFileSync(new URL("../src/agent.ts", import.meta.url), "utf8");
   const api = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
   assert.match(agent, /provider_cooldowns/);
-  assert.match(agent, /cooldown \\d+s/);
+  assert.ok(agent.includes("cooldown ${seconds}s"));
   assert.match(agent, /Retry-After/);
   assert.match(api, /AI_PROVIDER_RATE_LIMITED/);
   assert.match(api, /temporarily rate-limited/);
