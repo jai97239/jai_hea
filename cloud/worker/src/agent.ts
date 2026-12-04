@@ -183,7 +183,7 @@ export function buildMemorySearchQuery(input: string): string {
   return terms.map(term => `"${term.replace(/"/g, '""')}"`).join(" OR ");
 }
 
-async function callWorkersAI(env: Env, messages: Message[]): Promise<ModelReply> {
+async function callWorkersAI(env: Env, messages: Message[], allowTools = true): Promise<ModelReply> {
   if (!env.AI) throw new Error("Workers AI is not configured");
   const model = env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it";
   // Workers AI binding uses its native tool schema (name/description/parameters),
@@ -203,8 +203,7 @@ async function callWorkersAI(env: Env, messages: Message[]): Promise<ModelReply>
   });
   const output = await env.AI.run(model, {
     messages: cloudflareMessages,
-    tools: toolDefinitions,
-    tool_choice: "auto",
+    ...(allowTools ? { tools: toolDefinitions, tool_choice: "auto" } : {}),
     max_tokens: 1800,
     temperature: 0.2
   } as any) as any;
@@ -214,7 +213,7 @@ async function callWorkersAI(env: Env, messages: Message[]): Promise<ModelReply>
   return { content, toolCalls, provider: "Cloudflare Workers AI", model };
 }
 
-async function callOpenRouter(env: Env, messages: Message[], task: "coding" | "research" | "general"): Promise<ModelReply> {
+async function callOpenRouter(env: Env, messages: Message[], task: "coding" | "research" | "general", allowTools = true): Promise<ModelReply> {
   if (!env.OPENROUTER_API_KEY) throw new Error("OpenRouter is not configured");
   const configured = task === "coding" && env.OPENROUTER_CODING_MODEL
     ? env.OPENROUTER_CODING_MODEL
@@ -240,8 +239,7 @@ async function callOpenRouter(env: Env, messages: Message[], task: "coding" | "r
     body: JSON.stringify({
       ...modelSelection,
       messages,
-      tools: toolDefinitions.map(tool => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })),
-      tool_choice: "auto",
+      ...(allowTools ? { tools: toolDefinitions.map(tool => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })), tool_choice: "auto" } : {}),
       parallel_tool_calls: false,
       temperature: 0.2,
       max_tokens: 1800
@@ -256,7 +254,7 @@ async function callOpenRouter(env: Env, messages: Message[], task: "coding" | "r
   return { content, toolCalls, provider: "OpenRouter", model: String(data?.model || primary) };
 }
 
-async function callGroq(env: Env, messages: Message[]): Promise<ModelReply> {
+async function callGroq(env: Env, messages: Message[], allowTools = true): Promise<ModelReply> {
   if (!env.GROQ_API_KEY) throw new Error("Groq is not configured");
   const model = env.GROQ_MODEL || "openai/gpt-oss-20b";
   const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -266,8 +264,7 @@ async function callGroq(env: Env, messages: Message[]): Promise<ModelReply> {
     body: JSON.stringify({
       model,
       messages,
-      tools: toolDefinitions.map(tool => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })),
-      tool_choice: "auto",
+      ...(allowTools ? { tools: toolDefinitions.map(tool => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.parameters } })), tool_choice: "auto" } : {}),
       parallel_tool_calls: false,
       temperature: 0.2,
       max_tokens: 1800
@@ -282,12 +279,12 @@ async function callGroq(env: Env, messages: Message[]): Promise<ModelReply> {
   return { content, toolCalls, provider: "Groq", model: String(data?.model || model) };
 }
 
-async function callModel(env: Env, messages: Message[], task: "coding" | "research" | "general"): Promise<ModelReply> {
+async function callModel(env: Env, messages: Message[], task: "coding" | "research" | "general", allowTools = true): Promise<ModelReply> {
   const providers: Array<() => Promise<ModelReply>> = [];
   const enabled = enabledModelProviders(env);
-  if (enabled.includes("OpenRouter Free")) providers.push(() => callOpenRouter(env, messages, task));
-  if (enabled.includes("Groq (opt-in)")) providers.push(() => callGroq(env, messages));
-  if (enabled.includes("Cloudflare Workers AI (opt-in)")) providers.push(() => callWorkersAI(env, messages));
+  if (enabled.includes("OpenRouter Free")) providers.push(() => callOpenRouter(env, messages, task, allowTools));
+  if (enabled.includes("Groq (opt-in)")) providers.push(() => callGroq(env, messages, allowTools));
+  if (enabled.includes("Cloudflare Workers AI (opt-in)")) providers.push(() => callWorkersAI(env, messages, allowTools));
   if (!providers.length) throw new Error("No model provider configured. Connect Workers AI, OpenRouter or Groq.");
   const failures: string[] = [];
   for (const provider of providers) {
@@ -299,7 +296,7 @@ async function callModel(env: Env, messages: Message[], task: "coding" | "resear
 
 /** Compatibility wrapper used for scheduled reports that do not need tools. */
 export async function runModel(env: Env, messages: Array<{ role: "system" | "user" | "assistant"; content: string }>, task: "general" | "coding" = "general"): Promise<{ text: string; provider: string; model?: string }> {
-  const reply = await callModel(env, messages as Message[], task);
+  const reply = await callModel(env, messages as Message[], task, false);
   return { text: reply.content, provider: reply.provider, model: reply.model };
 }
 
