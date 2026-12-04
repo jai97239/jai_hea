@@ -220,6 +220,20 @@ export default {
         await saveMessage(env,id,"assistant",result.answer);
         return cors(req,env,json({conversation_id:id,...result}));
       }
+      if (url.pathname === "/api/conversations" && req.method === "GET") {
+        const rows = await env.DB.prepare("SELECT conversation_id, MAX(id) AS last_id, COUNT(*) AS message_count, MAX(created_at) AS updated_at FROM messages GROUP BY conversation_id ORDER BY last_id DESC LIMIT 50").all();
+        const conversations = await Promise.all((rows.results || []).map(async (row: any) => {
+          const first = await env.DB.prepare("SELECT content FROM messages WHERE conversation_id=? ORDER BY id ASC LIMIT 1").bind(row.conversation_id).first<{content:string}>();
+          return {...row, title:(first?.content || "Conversation").slice(0,90)};
+        }));
+        return cors(req,env,json(conversations));
+      }
+      if (url.pathname.startsWith("/api/conversations/") && req.method === "GET") {
+        const id = decodeURIComponent(url.pathname.slice("/api/conversations/".length));
+        if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) return cors(req,env,json({error:"Invalid conversation ID"},400));
+        const rows = await env.DB.prepare("SELECT role,content,created_at FROM messages WHERE conversation_id=? ORDER BY id ASC LIMIT 500").bind(id).all();
+        return cors(req,env,json({conversation_id:id,messages:rows.results || []}));
+      }
       if (url.pathname === "/api/status" && req.method === "GET") {
         const focus = await env.DB.prepare("SELECT goal,active,started_at,updated_at,next_run_at FROM focus_sessions WHERE id=1").first();
         const control = await env.DB.prepare("SELECT enabled,changed_at,reason FROM system_control WHERE id=1").first<{enabled:number;changed_at:string;reason:string}>();
