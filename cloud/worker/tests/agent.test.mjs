@@ -263,7 +263,7 @@ test("agent reports actual evidence counters for independent evaluation", () => 
   const source = readFileSync(new URL("../src/agent.ts", import.meta.url), "utf8");
   assert.match(source, /repoFilesRead\.push\(path\)/);
   assert.match(source, /learningNotesSaved \+= Number\(learningWrite\.meta\?\.changes \|\| 0\)/);
-  assert.match(source, /evidence: \{ searchCalls, fetchedPages: fetchedPageUrls\.length, repoFilesRead, learningNotesSaved \}/);
+  assert.match(source, /evidence: \{ searchCalls, searchResults, fetchedPages: fetchedPageUrls\.length, repoFilesRead, learningNotesSaved \}/);
   assert.match(source, /slice\(0, 18000\)/);
 });
 
