@@ -20,5 +20,5 @@ test("owner activity feed renders bounded request failure details", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.match(html, /e\.event_type==="request_failure"/);
   assert.match(html, /p\.error_name,p\.error_message/);
-  assert.match(html, /join\(": "\)\.slice\(0, 180\)/);
+  assert.match(html, /join\(": "\)\.slice\(0,180\)/);
 });
