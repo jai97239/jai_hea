@@ -8,6 +8,8 @@ test("unexpected API failures return a request ID and keep detailed diagnostics 
   assert.match(source, /request_id: requestId/);
   assert.match(source, /error_name: errorName/);
   assert.match(source, /error_message: errorMessage\.slice\(0, 1200\)/);
+  assert.match(source, /INSERT INTO agent_events\(event_type,detail,created_at\) VALUES\('request_failure',\?,\?\)/);
+  assert.match(source, /ATLAS could not persist request diagnostic/);
   assert.match(source, /code:"ATLAS_REQUEST_FAILED"/);
   assert.match(source, /retryable:/);
   assert.doesNotMatch(source, /json\(\{error:errorMessage/);
