@@ -469,7 +469,7 @@ async function fetchRepoFile(path: string): Promise<{ title: string; url: string
   const url = "https://api.github.com/repos/jai97239/jai_hea/contents/" + encodedPath + "?ref=atlas-release-validation";
   const response = await fetch(url, {
     method: "GET",
-    redirect: "error",
+    redirect: "follow",
     signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
     headers: {
       "Accept": "application/vnd.github+json",
