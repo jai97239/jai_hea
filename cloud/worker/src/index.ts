@@ -245,7 +245,8 @@ export default {
         const events = await env.DB.prepare("SELECT event_type,detail,created_at FROM agent_events ORDER BY id DESC LIMIT 20").all();
         const state = await env.DB.prepare("SELECT enabled,next_run_at FROM self_development_state WHERE id=1").first();
         const focus = await env.DB.prepare("SELECT active,goal,next_run_at FROM focus_sessions WHERE id=1").first();
-        return cors(req,env,json({events:events.results || [],self_development:state || {enabled:false,next_run_at:null},focus:focus || {active:false}}));
+        const control = await env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
+        return cors(req,env,json({events:events.results || [],self_development:state || {enabled:false,next_run_at:null},focus:focus || {active:false},system_enabled:!!control && Number(control.enabled)===1}));
       }
       if (url.pathname === "/api/memory" && req.method === "GET") {
         const rows = await env.DB.prepare("SELECT id,kind,content,source,created_at FROM memories ORDER BY created_at DESC LIMIT 100").all();
