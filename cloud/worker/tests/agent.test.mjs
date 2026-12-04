@@ -5,6 +5,8 @@ import {
   decodeHtml,
   buildMemorySearchQuery,
   isFreeModelId,
+  buildFreeModelSelection,
+  parseRetryAfterSeconds,
   isSafeMemoryContent,
   enabledModelProviders,
   isTavilyEnabled,
@@ -38,6 +40,35 @@ test("free-only model policy rejects paid or ambiguous model identifiers", () =>
   assert.equal(isFreeModelId("openai/gpt-oss-120b"), false);
   assert.equal(isFreeModelId("openai/gpt-oss-20b"), false);
   assert.equal(isFreeModelId("  vendor/model:FREE "), true);
+});
+
+test("OpenRouter free routing preserves configured fallbacks for every primary route", () => {
+  assert.deepEqual(buildFreeModelSelection("openrouter/free", "vendor/one:free,vendor/two:free"), {
+    models: ["openrouter/free", "vendor/one:free", "vendor/two:free"]
+  });
+  assert.deepEqual(buildFreeModelSelection("vendor/paid", "vendor/paid-fallback"), {
+    model: "openrouter/free"
+  });
+  assert.deepEqual(buildFreeModelSelection("vendor/primary:free", "vendor/primary:free,vendor/fallback:free"), {
+    models: ["vendor/primary:free", "vendor/fallback:free"]
+  });
+});
+
+test("provider Retry-After supports seconds and HTTP dates", () => {
+  assert.equal(parseRetryAfterSeconds("45", 0), 45);
+  assert.equal(parseRetryAfterSeconds("Wed, 21 Oct 2015 07:28:00 GMT", Date.parse("Wed, 21 Oct 2015 07:27:00 GMT")), 60);
+  assert.equal(parseRetryAfterSeconds(null, 0), null);
+  assert.equal(parseRetryAfterSeconds("not-a-date", 0), null);
+});
+
+test("OpenRouter rate limits are persisted and surfaced as a recoverable API status", () => {
+  const agent = readFileSync(new URL("../src/agent.ts", import.meta.url), "utf8");
+  const api = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+  assert.match(agent, /provider_cooldowns/);
+  assert.match(agent, /cooldown \\d+s/);
+  assert.match(agent, /Retry-After/);
+  assert.match(api, /AI_PROVIDER_RATE_LIMITED/);
+  assert.match(api, /temporarily rate-limited/);
 });
 
 test("zero-spend default only enables the OpenRouter Free router", () => {
