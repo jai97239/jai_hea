@@ -179,14 +179,15 @@ export function parseRetryAfterSeconds(value: string | null, now = Date.now()): 
 }
 
 class ProviderHttpError extends Error {
-  constructor(
-    readonly provider: string,
-    readonly status: number,
-    message: string,
-    readonly retryAfterSeconds: number | null = null
-  ) {
+  readonly provider: string;
+  readonly status: number;
+  readonly retryAfterSeconds: number | null;
+  constructor(provider: string, status: number, message: string, retryAfterSeconds: number | null = null) {
     super(`${provider} returned HTTP ${status}${message ? `: ${message.slice(0, 300)}` : ""}`);
     this.name = "ProviderHttpError";
+    this.provider = provider;
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
