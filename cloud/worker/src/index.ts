@@ -239,6 +239,12 @@ export default {
         const control = await env.DB.prepare("SELECT enabled,changed_at,reason FROM system_control WHERE id=1").first<{enabled:number;changed_at:string;reason:string}>();
         return cors(req,env,json({ok:true,service:"ATLAS Cloud Core",control:{enabled:!!control && Number(control.enabled)===1,changed_at:control?.changed_at || null,reason:control?.reason || ""},providers:{workers_ai:env.ATLAS_ALLOW_WORKERS_AI === "true" && !!env.AI,openrouter:!!env.OPENROUTER_API_KEY,groq:env.ATLAS_ALLOW_GROQ_FREE === "true" && !!env.GROQ_API_KEY,tavily:env.ATLAS_ALLOW_TAVILY_FREE === "true" && !!env.TAVILY_API_KEY,duckduckgo_fallback:true,durable_workflows:!!env.ATLAS_TASKS},models:{general:env.OPENROUTER_MODEL || "openrouter/free",coding:env.OPENROUTER_CODING_MODEL || env.OPENROUTER_MODEL || "openrouter/free",research:env.OPENROUTER_RESEARCH_MODEL || env.OPENROUTER_MODEL || "openrouter/free",groq:env.GROQ_MODEL || "openai/gpt-oss-20b",workers_ai:env.WORKERS_AI_MODEL || "@cf/google/gemma-4-26b-a4b-it"},focus:focus || {active:false},free_policy:{openrouter_paid_models_blocked:true,optional_providers_opt_in_required:true,workers_ai_opt_in:env.ATLAS_ALLOW_WORKERS_AI === "true",groq_opt_in:env.ATLAS_ALLOW_GROQ_FREE === "true",tavily_opt_in:env.ATLAS_ALLOW_TAVILY_FREE === "true",research_schedule:"three cycles at 09:00, 15:00 and 20:00 IST plus 22:00 IST report"},checked_at:new Date().toISOString()}));
       }
+      if (url.pathname === "/api/activity" && req.method === "GET") {
+        const events = await env.DB.prepare("SELECT event_type,detail,created_at FROM agent_events ORDER BY id DESC LIMIT 20").all();
+        const state = await env.DB.prepare("SELECT enabled,next_run_at FROM self_development_state WHERE id=1").first();
+        const focus = await env.DB.prepare("SELECT active,goal,next_run_at FROM focus_sessions WHERE id=1").first();
+        return cors(req,env,json({events:events.results || [],self_development:state || {enabled:false,next_run_at:null},focus:focus || {active:false}}));
+      }
       if (url.pathname === "/api/memory" && req.method === "GET") {
         const rows = await env.DB.prepare("SELECT id,kind,content,source,created_at FROM memories ORDER BY created_at DESC LIMIT 100").all();
         return cors(req,env,json(rows.results || []));
