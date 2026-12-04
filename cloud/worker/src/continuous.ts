@@ -25,9 +25,9 @@ export async function runResearchCycle(env: Env) {
   if (!goal) {
     const ownerFocus = await env.DB.prepare("SELECT goal FROM focus_sessions WHERE id=1 AND active=1").first<{goal:string}>();
     if (ownerFocus) return; // Respect the owner's active focus and its four-hour cadence.
-    if (cyclesToday >= 6) return; // Hard cap: six independent learning cycles per UTC day.
+    if (cyclesToday >= 3) return; // Hard cap: six independent learning cycles per UTC day.
     const selfRun = await env.DB.prepare(
-      "UPDATE self_development_state SET next_run_at=?,cycles_today=CASE WHEN run_date=? THEN cycles_today+1 ELSE 1 END,run_date=?,last_topic=?,total_cycles=total_cycles+1 WHERE id=1 AND enabled=1 AND (next_run_at IS NULL OR next_run_at <= ?) AND (run_date IS NULL OR run_date<>? OR cycles_today<6) RETURNING id"
+      "UPDATE self_development_state SET next_run_at=?,cycles_today=CASE WHEN run_date=? THEN cycles_today+1 ELSE 1 END,run_date=?,last_topic=?,total_cycles=total_cycles+1 WHERE id=1 AND enabled=1 AND (next_run_at IS NULL OR next_run_at <= ?) AND (run_date IS NULL OR run_date<>? OR cycles_today<3) RETURNING id"
     ).bind(nextRun,today,today,nextTopic,now,today).first<{id:number}>();
     if (!selfRun) return;
     goal = selfDevelopmentGoal;
