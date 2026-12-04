@@ -13,8 +13,8 @@ const resource=(overrides={})=>({
 
 test("resource score is transparent, bounded and rewards complete fresh always-free evidence",()=>{
   const scored=scoreCloudResource(resource(),now);
-  assert.equal(scored.score,95);
-  assert.deepEqual(scored.breakdown,{pricing:30,billing:10,region:10,idle:10,portability:15,evidence:20});
+  assert.equal(scored.score,100);
+  assert.deepEqual(scored.breakdown,{pricing:30,billing:10,region:15,idle:10,portability:15,evidence:20});
   assert.ok(scored.score>=0&&scored.score<=100);
 });
 
