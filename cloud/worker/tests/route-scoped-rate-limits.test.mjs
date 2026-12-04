@@ -10,3 +10,10 @@ test("rate limits are isolated by client, endpoint, and HTTP method",()=>{
   assert.match(source,/routeKey === "\/api\/agent:POST" \? 12/);
   assert.match(source,/routeKey === "\/api\/tasks:GET" \? 120/);
 });
+
+
+test("login route uses the same path/method key shape as the limiter",()=>{
+  const source=readFileSync(new URL("../src/index.ts",import.meta.url),"utf8");
+  assert.match(source,/enforceRateLimit\(req,env,url\.pathname\)/);
+  assert.doesNotMatch(source,/enforceRateLimit\(req,env,url\.pathname \+ ":" \+ req\.method\)/);
+});

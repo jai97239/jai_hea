@@ -137,7 +137,7 @@ export default {
       try {
         if (req.headers.get("Origin") !== url.origin) return cors(req,env,json({error:"Request origin rejected"},403));
         if (!(req.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) return cors(req,env,json({error:"JSON content type required"},415));
-        if (!(await enforceRateLimit(req,env,url.pathname + ":" + req.method))) return cors(req,env,json({error:"Too many login attempts. Try again in a minute."},429));
+        if (!(await enforceRateLimit(req,env,url.pathname))) return cors(req,env,json({error:"Too many login attempts. Try again in a minute."},429));
         if (!env.ATLAS_OWNER_PASSWORD || env.ATLAS_OWNER_PASSWORD.length < 16) return cors(req,env,json({error:"Owner login is not configured. Set ATLAS_OWNER_PASSWORD in Cloudflare secrets."},503));
         const body = await readJson(req,4096) as {password?:unknown};
         const password = typeof body.password === "string" ? body.password : "";
@@ -476,13 +476,22 @@ export default {
       const errorName = e instanceof Error ? e.name : "UnknownError";
       const errorMessage = e instanceof Error ? e.message : String(e);
       // Keep detailed diagnostics in Cloudflare logs; never return provider or database internals to the browser.
-      console.error("ATLAS request failed", JSON.stringify({
+      const diagnostic = {
         request_id: requestId,
         path: url.pathname,
         method: req.method,
         error_name: errorName,
         error_message: errorMessage.slice(0, 1200)
-      }));
+      };
+      console.error("ATLAS request failed", JSON.stringify(diagnostic));
+      // Keep a bounded owner-visible copy so failures can be diagnosed from
+      // the authenticated activity feed without requiring access to Cloudflare logs.
+      try {
+        await env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES('request_failure',?,?)")
+          .bind(JSON.stringify(diagnostic), new Date().toISOString()).run();
+      } catch (diagnosticWriteError) {
+        console.error("ATLAS could not persist request diagnostic", String(diagnosticWriteError).slice(0, 500));
+      }
       return cors(req,env,json({
         error:"ATLAS could not complete this request.",
         code:"ATLAS_REQUEST_FAILED",
