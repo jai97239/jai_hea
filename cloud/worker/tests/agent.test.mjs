@@ -175,3 +175,22 @@ test("repository reader follows GitHub API redirects supported by Workers fetch"
   assert.match(reader, /redirect:\s*"follow"/);
   assert.doesNotMatch(reader, /redirect:\s*"error"/);
 });
+
+
+test("independent learning engine rotates curriculum with a bounded daily budget", () => {
+  const source = readFileSync(new URL("../src/continuous.ts", import.meta.url), "utf8");
+  assert.match(source, /learningTopics/);
+  assert.match(source, /repo_read_file/);
+  assert.match(source, /web_search and web_fetch/);
+  assert.match(source, /save_learning/);
+  assert.match(source, /cyclesToday >= 6/);
+  assert.match(source, /total_cycles=total_cycles\+1/);
+  assert.match(source, /2 \* 60 \* 60 \* 1000/);
+  assert.match(source, /learning_saved/);
+});
+
+
+test("independent learning migration persists curriculum rotation and daily budget state", () => {
+  const sql = readFileSync(new URL("../migrations/0004_independent_learning.sql", import.meta.url), "utf8");
+  for (const field of ["run_date", "cycles_today", "last_topic", "total_cycles"]) assert.match(sql, new RegExp(field));
+});
