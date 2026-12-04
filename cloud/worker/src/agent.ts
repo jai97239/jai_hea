@@ -301,10 +301,12 @@ export async function runModel(env: Env, messages: Array<{ role: "system" | "use
 }
 
 export function parseDuckDuckGoResults(html: string): Source[] {
-  const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) || [];
+  const anchorPattern = /<a\b[^>]*>[\s\S]*?<\/a>/gi;
   const results: Source[] = [];
   const seen = new Set<string>();
-  for (const anchor of anchors) {
+  let match: RegExpExecArray | null;
+  while ((match = anchorPattern.exec(html)) !== null) {
+    const anchor = match[0];
     const className = anchor.match(/\bclass\s*=\s*["']([^"']+)["']/i)?.[1] || "";
     if (!/(result__a|result-link)/i.test(className)) continue;
     const rawHref = anchor.match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1] || "";
@@ -319,7 +321,8 @@ export function parseDuckDuckGoResults(html: string): Source[] {
     } catch { continue; }
     if (!/^https?:\/\//i.test(target) || seen.has(target)) continue;
     const title = decodeHtml(anchor.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).slice(0, 300);
-    const snippetMatch = anchor.match(/(?:result__snippet|result-snippet)[^>]*>([\s\S]*?)<\/[^>]+>/i);
+    const nearby = html.slice(anchorPattern.lastIndex, anchorPattern.lastIndex + 3000);
+    const snippetMatch = nearby.match(/(?:result__snippet|result-snippet)[^>]*>([\s\S]*?)<\/[^>]+>/i);
     const snippet = decodeHtml((snippetMatch?.[1] || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).slice(0, 1800);
     seen.add(target);
     results.push({ title: title || "Untitled source", url: target.slice(0, 2000), snippet });
