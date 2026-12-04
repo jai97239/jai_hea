@@ -7,6 +7,7 @@ export type LearningCycleEvaluation = {
 export function evaluateLearningCycle(input: {
   answer: string;
   searchCalls: number;
+  searchResults: number;
   fetchedPages: number;
   repoFilesRead: string[];
   learningNotesSaved: number;
