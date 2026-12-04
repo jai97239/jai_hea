@@ -3,6 +3,7 @@ import type { WorkflowEvent, WorkflowStep } from "cloudflare:workers";
 import type { Env } from "./types";
 export type { Env } from "./types";
 import { runAgent, runModel, isSafeMemoryContent } from "./agent";
+import { buildContinuityPlan } from "./continuity";
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 function cors(req: Request, env: Env, response: Response) {
   const origin = req.headers.get("Origin") || "";
@@ -307,6 +308,34 @@ export default {
         await env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES('cloud_resource_added',?,?)")
           .bind(JSON.stringify({id,provider,service,pricing_model:pricing}),now).run();
         return cors(req,env,json({saved:true,id,verified_at:clean(b.verified_at,40)||now},201));
+      }
+      if (url.pathname === "/api/continuity-plans" && req.method === "GET") {
+        const rows = await env.DB.prepare("SELECT id,objective,resource_ids,plan_json,created_at FROM continuity_plans ORDER BY created_at DESC LIMIT 30").all();
+        const plans = (rows.results || []).map((row:any) => {
+          try { return {...row,resource_ids:JSON.parse(String(row.resource_ids)),plan:JSON.parse(String(row.plan_json))}; }
+          catch { return {...row,resource_ids:[],plan:null}; }
+        });
+        return cors(req,env,json(plans));
+      }
+      if (url.pathname === "/api/continuity-plans" && req.method === "POST") {
+        const body = await readJson(req,12000) as {objective?:unknown;resource_ids?:unknown};
+        const objective = typeof body.objective === "string" ? body.objective.trim().slice(0,500) : "";
+        if (!objective) return cors(req,env,json({error:"objective is required"},400));
+        if (!Array.isArray(body.resource_ids) || body.resource_ids.length < 1 || body.resource_ids.length > 20 || body.resource_ids.some(id => typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id))) {
+          return cors(req,env,json({error:"Select between 1 and 20 valid resource records"},400));
+        }
+        const ids = [...new Set(body.resource_ids as string[])];
+        if (ids.length !== body.resource_ids.length) return cors(req,env,json({error:"Duplicate resource IDs are not allowed"},400));
+        const placeholders = ids.map(() => "?").join(",");
+        const rows = await env.DB.prepare("SELECT * FROM cloud_resources WHERE id IN ("+placeholders+")").bind(...ids).all();
+        if ((rows.results || []).length !== ids.length) return cors(req,env,json({error:"One or more selected resources were not found"},404));
+        const plan = buildContinuityPlan(rows.results as any[],objective);
+        const id = crypto.randomUUID(), now = new Date().toISOString();
+        await env.DB.prepare("INSERT INTO continuity_plans(id,objective,resource_ids,plan_json,created_at) VALUES(?,?,?,?,?)")
+          .bind(id,objective,JSON.stringify(ids),JSON.stringify(plan),now).run();
+        await env.DB.prepare("INSERT INTO agent_events(event_type,detail,created_at) VALUES('continuity_plan_created',?,?)")
+          .bind(JSON.stringify({id,resource_count:ids.length,primary:plan.primary?.resource.provider || null,backup:plan.backup?.resource.provider || null}),now).run();
+        return cors(req,env,json({id,created_at:now,plan},201));
       }
       if (url.pathname === "/api/code-proposals" && req.method === "GET") {
         const rows = await env.DB.prepare("SELECT id,title,summary,target_path,base_ref,base_sha,rationale,test_plan,risk_level,status,created_by,created_at,reviewed_at,review_note FROM code_proposals ORDER BY created_at DESC LIMIT 50").all();

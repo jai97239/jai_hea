@@ -101,7 +101,7 @@
     <section id="view-missions" class="view hidden"><h2 class="section-title">Missions</h2><p class="muted">Create durable cloud tasks and inspect their live status and results.</p><div class="card"><form id="missionForm2"><div class="field"><label for="mission2">MISSION OBJECTIVE</label><textarea id="mission2" rows="3" style="width:100%;border:1px solid var(--line);border-radius:13px;background:#091322;color:var(--text);padding:13px" required></textarea></div><button class="primary">Create mission</button></form><div id="missionResult2" class="small"></div></div><div class="card" style="margin-top:16px"><div class="card-head"><h3>Mission activity</h3><button class="action" id="refreshMissions">Refresh</button></div><div id="missionList" class="list">Loading missions…</div><div class="small" style="margin-top:10px">Statuses and results are read from the cloud task database.</div></div><div class="card" style="margin-top:16px"><div class="card-head"><h3>Code proposals</h3><button class="action" id="refreshProposals">Refresh</button></div><p class="small">ATLAS can submit single-file patches for your review. Approval records your decision only; it does not apply code or deploy.</p><div id="proposalList" class="list">Loading proposals…</div></div></section>
     <section id="view-cloud" class="view hidden">
       <h2 class="section-title">Cloud Resource &amp; Continuity Planner</h2>
-      <p class="muted">Maintain a source-backed inventory of infrastructure options. This planner records research; it does not provision, migrate, or copy data.</p>
+      <p class="muted">Maintain an evidence-backed inventory, compare candidates with a transparent score, and generate a saved recovery plan. All actions remain owner-controlled.</p>
       <div class="grid">
         <div class="card span-12">
           <div class="card-head"><h2>Add a researched resource</h2><span class="tag warn">Owner-managed evidence</span></div>
@@ -127,6 +127,20 @@
           <div class="card-head"><h2>Resource inventory</h2><button class="action" id="refreshCloudResources">Refresh</button></div>
           <div id="cloudResourceList" class="list"><div class="listitem">Loading saved resources…</div></div>
           <div class="small" style="margin-top:12px">Records are owner-entered evidence, not live provider monitoring. Recheck official terms, quotas and pricing before making decisions.</div>
+        </div>
+        <div class="card span-12">
+          <div class="card-head"><h2>Compare &amp; generate continuity plan</h2><span class="tag">Decision support</span></div>
+          <p class="small">Select 1–20 saved resources above. Scores measure evidence completeness and recorded cost posture—not real-world speed, uptime, security or guaranteed free capacity.</p>
+          <form id="continuityForm">
+            <div class="field"><label for="continuityObjective">RECOVERY OBJECTIVE</label><input id="continuityObjective" maxlength="500" required value="Keep ATLAS available if a cloud provider becomes unavailable"></div>
+            <button class="primary" id="generateContinuity">Compare selected resources &amp; generate plan</button>
+            <span class="small" id="continuityStatus" style="margin-left:12px"></span>
+          </form>
+          <div id="continuityResult" class="list" style="margin-top:16px"></div>
+        </div>
+        <div class="card span-12">
+          <div class="card-head"><h2>Saved continuity plans</h2><button class="action" id="refreshContinuityPlans">Refresh</button></div>
+          <div id="continuityHistory" class="list">Loading saved plans…</div>
         </div>
       </div>
     </section>
@@ -160,7 +174,7 @@
  });
  $("logoutButton").addEventListener("click",async()=>{try{await api("/api/logout",{method:"POST",body:"{}"});}catch(_){}showLogin("You have signed out.");});
  document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>switchView(button.dataset.view)));
- function switchView(view){document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));$("view-"+view).classList.remove("hidden");if(view==="memory")loadMemory();if(view==="reports")loadReports();if(view==="missions"){loadMissions();loadCodeProposals();}if(view==="cloud")loadCloudResources();}
+ function switchView(view){document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));$("view-"+view).classList.remove("hidden");if(view==="memory")loadMemory();if(view==="reports")loadReports();if(view==="missions"){loadMissions();loadCodeProposals();}if(view==="cloud"){loadCloudResources();loadContinuityPlans();}}
  function addBubble(target,role,text){const node=document.createElement("div");node.className="bubble "+(role==="user"?"user":"atlas");const who=document.createElement("div");who.className="who";who.textContent=role==="user"?"YOU":"ATLAS";const body=document.createElement("div");body.textContent=text;node.append(who,body);target.append(node);target.scrollTop=target.scrollHeight;}
  async function loadConversationHistory(){
    const picker=$("conversationPicker");if(!picker)return;
@@ -263,9 +277,10 @@
      rows.forEach(r=>{
        const item=document.createElement("div");item.className="listitem";
        const head=document.createElement("div");head.style.display="flex";head.style.justifyContent="space-between";head.style.gap="12px";
+       const pick=document.createElement("input");pick.type="checkbox";pick.dataset.resourceId=r.id;pick.setAttribute("aria-label","Select "+r.provider+" "+r.service+" for comparison");pick.style.marginRight="10px";
        const name=document.createElement("strong");name.textContent=r.provider+" · "+r.service;
        const tag=document.createElement("span");tag.className="tag";tag.textContent=({always_free:"ALWAYS-FREE",trial_credit:"TRIAL / CREDITS",paid:"PAID",unknown:"UNVERIFIED"})[r.pricing_model]||r.pricing_model;
-       head.append(name,tag);item.append(head);
+       head.append(pick,name,tag);item.append(head);
        const meta=document.createElement("div");meta.className="small";meta.textContent=r.category+" · "+(r.region||"Region not recorded")+" · verified "+(r.verified_at||"date unknown")+(r.billing_required?" · billing account required":"");item.append(meta);
        const facts=[r.free_limit&&"Quota / cost: "+r.free_limit,r.idle_policy&&"Idle policy: "+r.idle_policy,r.portability&&"Portability: "+r.portability,r.notes&&"Risks: "+r.notes].filter(Boolean);
        facts.forEach(f=>{const p=document.createElement("p");p.textContent=f;item.append(p);});
@@ -284,6 +299,47 @@
    finally{button.disabled=false;}
  });
  $("refreshCloudResources").addEventListener("click",loadCloudResources);
+ async function loadContinuityPlans(){
+   const list=$("continuityHistory");if(!list)return;
+   try{
+     const plans=await api("/api/continuity-plans");list.innerHTML="";
+     if(!plans.length){list.textContent="No saved plans yet.";return;}
+     plans.forEach(entry=>{
+       const item=document.createElement("div");item.className="listitem";
+       const title=document.createElement("strong");title.textContent=entry.objective;item.append(title);
+       const meta=document.createElement("div");meta.className="small";meta.textContent=new Date(entry.created_at).toLocaleString()+" · "+entry.resource_ids.length+" resources";item.append(meta);
+       const summary=document.createElement("p");summary.textContent=entry.plan&&entry.plan.primary?"Leading candidate: "+entry.plan.primary.resource.provider+" · "+entry.plan.primary.score+"/100":"No primary candidate";item.append(summary);
+       const show=document.createElement("button");show.className="action";show.textContent="View saved plan";show.addEventListener("click",()=>renderContinuityPlan(entry.plan));item.append(show);list.append(item);
+     });
+   }catch(error){list.textContent="Could not load saved plans: "+error.message;}
+ }
+ function renderContinuityPlan(plan){
+   const out=$("continuityResult");out.innerHTML="";
+   if(!plan){out.textContent="This saved plan could not be decoded.";return;}
+   const heading=document.createElement("h3");heading.textContent="Comparison results";out.append(heading);
+   const method=document.createElement("p");method.className="small";method.textContent=plan.method;out.append(method);
+   plan.ranked.forEach((item,index)=>{
+     const card=document.createElement("div");card.className="listitem";
+     const title=document.createElement("strong");title.textContent=(index+1)+". "+item.resource.provider+" · "+item.resource.service+" — "+item.score+"/100";card.append(title);
+     const detail=document.createElement("div");detail.className="small";detail.textContent="Pricing "+item.breakdown.pricing+"/30 · billing "+item.breakdown.billing+"/10 · region "+item.breakdown.region+"/15 · idle "+item.breakdown.idle+"/10 · portability "+item.breakdown.portability+"/15 · evidence "+item.breakdown.evidence+"/20";card.append(detail);
+     const facts=document.createElement("p");facts.textContent="Strengths: "+(item.strengths.join("; ")||"None recorded")+". Risks: "+(item.risks.join("; ")||"No recorded gaps");card.append(facts);
+     const source=document.createElement("a");source.href=item.resource.source_url;source.target="_blank";source.rel="noopener noreferrer";source.textContent="Open source evidence";card.append(source);out.append(card);
+   });
+   const roles=document.createElement("p");roles.textContent="Primary candidate: "+(plan.primary?plan.primary.resource.provider+" / "+plan.primary.resource.service:"Not selected")+". Independent-provider backup: "+(plan.backup?plan.backup.resource.provider+" / "+plan.backup.resource.service:"Not available in selected records");out.append(roles);
+   const gaps=document.createElement("div");gaps.className="listitem";gaps.textContent="Gaps: "+(plan.gaps.join("; ")||"No scoring gaps detected; still perform a restore drill.");out.append(gaps);
+   const steps=document.createElement("ol");plan.steps.forEach(step=>{const li=document.createElement("li");li.textContent=step;steps.append(li);});out.append(steps);
+   const limits=document.createElement("p");limits.className="small";limits.textContent="Limitations: "+plan.limitations.join(" ");out.append(limits);
+ }
+ $("continuityForm").addEventListener("submit",async e=>{
+   e.preventDefault();const status=$("continuityStatus"),button=$("generateContinuity");button.disabled=true;status.textContent="Scoring evidence and building plan…";
+   const resource_ids=Array.from(document.querySelectorAll("#cloudResourceList input[type=checkbox]:checked")).map(el=>el.dataset.resourceId);
+   try{
+     const result=await api("/api/continuity-plans",{method:"POST",body:JSON.stringify({objective:$("continuityObjective").value.trim(),resource_ids})});
+     renderContinuityPlan(result.plan);status.textContent="Comparison and plan saved.";await loadContinuityPlans();
+   }catch(error){status.textContent=error.message;}
+   finally{button.disabled=false;}
+ });
+ $("refreshContinuityPlans").addEventListener("click",loadContinuityPlans);
  async function loadMemory(){try{const rows=await api("/api/memory");$("memoryList").innerHTML="";if(!rows.length){$("memoryList").textContent="No saved memories yet.";return;}rows.forEach(row=>{const el=document.createElement("div");el.className="listitem";el.textContent="["+row.kind+"] "+row.content+" · "+new Date(row.created_at).toLocaleDateString();$("memoryList").append(el);});}catch(e){$("memoryList").textContent=e.message;}}
  async function loadReports(){try{const rows=await api("/api/reports");$("reportList").innerHTML="";if(!rows.length){$("reportList").textContent="No reports yet. Scheduled reports will appear here after the cloud deployment is configured.";return;}rows.forEach(row=>{const el=document.createElement("div");el.className="listitem";el.textContent=(row.report_date||"Report")+" · "+(row.summary||row.content||JSON.stringify(row));$("reportList").append(el);});}catch(e){$("reportList").textContent=e.message;}}
  $("emergencyButton").addEventListener("click",async()=>{
