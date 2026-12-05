@@ -4,6 +4,7 @@ import type { Env } from "./types";
 export type { Env } from "./types";
 import { runAgent, runModel, isSafeMemoryContent } from "./agent";
 import { buildContinuityPlan } from "./continuity";
+import { parseTaskPlan } from "./task-engine";
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 function cors(req: Request, env: Env, response: Response) {
   const origin = req.headers.get("Origin") || "";
@@ -469,8 +470,10 @@ export default {
       }
       if (url.pathname.startsWith("/api/tasks/") && req.method === "GET") {
         const id = url.pathname.split("/").pop()!;
-        const row = await env.DB.prepare("SELECT * FROM tasks WHERE id=?").bind(id).first();
-        return cors(req,env,row?json(row):json({error:"Not found"},404));
+        const row = await env.DB.prepare("SELECT * FROM tasks WHERE id=?").bind(id).first<any>();
+        if (!row) return cors(req,env,json({error:"Not found"},404));
+        const steps = await env.DB.prepare("SELECT step_number,title,objective,status,output,error,created_at,updated_at FROM task_steps WHERE task_id=? ORDER BY step_number").bind(id).all();
+        return cors(req,env,json({...row,steps:steps.results || []}));
       }
       return cors(req,env,json({error:"Not found"},404));
     } catch (e) {
@@ -512,30 +515,76 @@ export default {
 export class AtlasTaskWorkflow extends WorkflowEntrypoint<Env, { taskId: string; goal: string }> {
   async run(event: WorkflowEvent<{ taskId: string; goal: string }>, step: WorkflowStep) {
     const { taskId, goal } = event.payload;
-    const enabled = await this.env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
-    if (!enabled || Number(enabled.enabled) !== 1) {
-      await this.env.DB.prepare("UPDATE tasks SET status='paused',error='Owner emergency stop is active',updated_at=? WHERE id=?").bind(new Date().toISOString(),taskId).run();
-      return;
-    }
+    const now = () => new Date().toISOString();
+    const ownerEnabled = async () => {
+      const row = await this.env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
+      return !!row && Number(row.enabled) === 1;
+    };
+    const pauseIfStopped = async () => {
+      if (await ownerEnabled()) return false;
+      await this.env.DB.prepare("UPDATE tasks SET status='paused',error='Owner emergency stop is active',updated_at=? WHERE id=?").bind(now(),taskId).run();
+      await this.env.DB.prepare("UPDATE task_steps SET status='paused',error='Owner emergency stop is active',updated_at=? WHERE task_id=? AND status IN ('planned','running')").bind(now(),taskId).run();
+      return true;
+    };
+    if (await pauseIfStopped()) return;
     await step.do("mark-running", async () => {
-      const state = await this.env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
-      if (!state || Number(state.enabled) !== 1) throw new Error("OWNER_EMERGENCY_STOP");
-      await this.env.DB.prepare("UPDATE tasks SET status=?, updated_at=? WHERE id=?").bind("running",new Date().toISOString(),taskId).run();
+      if (await pauseIfStopped()) throw new Error("OWNER_EMERGENCY_STOP");
+      await this.env.DB.prepare("UPDATE tasks SET status='planning',updated_at=? WHERE id=?").bind(now(),taskId).run();
     });
     try {
-      const result = await step.do("execute-agent-goal", { retries:{ limit:2, delay:"10 seconds", backoff:"exponential" } }, async () => {
-        const state = await this.env.DB.prepare("SELECT enabled FROM system_control WHERE id=1").first<{enabled:number}>();
-        if (state && Number(state.enabled) !== 1) throw new Error("OWNER_EMERGENCY_STOP");
-        const output = await runAgent(this.env,goal,"task-"+taskId);
-        return output.answer;
+      const plan = await step.do("plan-mission", { retries:{ limit:2, delay:"10 seconds", backoff:"exponential" } }, async () => {
+        if (await pauseIfStopped()) throw new Error("OWNER_EMERGENCY_STOP");
+        const planned = await runModel(this.env, [
+          { role:"system", content:"You are ATLAS's mission planner. Convert the owner's goal into a practical sequence of 2 to 4 independently executable steps. Prioritize producing the requested outcome, not studying unrelated topics. Each step must create a concrete deliverable or verify a result. Use only capabilities available to ATLAS: web research/fetch, read-only allowlisted repository inspection, evidence-backed learning storage, and reviewable code-change proposals. Do not claim code can be executed, files can be changed, deployments can be made, or external actions can be completed unless an available tool actually supports it. Do not perform external side effects. Return ONLY JSON: {\"steps\":[{\"title\":\"...\",\"objective\":\"... at least 20 characters ...\"}]}. Maximum 4 steps." },
+          { role:"user", content:"Owner mission: "+goal+"\nCreate a bounded work plan that directly advances this outcome. Learn only what is necessary to complete the work." }
+        ], "general");
+        return parseTaskPlan(planned.text);
       });
+      const createdAt = now();
+      await step.do("persist-mission-plan", async () => {
+        await this.env.DB.prepare("DELETE FROM task_steps WHERE task_id=?").bind(taskId).run();
+        for (let i=0;i<plan.length;i++) {
+          await this.env.DB.prepare("INSERT INTO task_steps(task_id,step_number,title,objective,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)")
+            .bind(taskId,i+1,plan[i].title,plan[i].objective,"planned",createdAt,createdAt).run();
+        }
+        await this.env.DB.prepare("UPDATE tasks SET status='running',updated_at=? WHERE id=?").bind(now(),taskId).run();
+      });
+      const outputs: string[] = [];
+      for (let i=0;i<plan.length;i++) {
+        if (await pauseIfStopped()) return;
+        const item = plan[i];
+        const output = await step.do("execute-mission-step-"+(i+1), { retries:{ limit:1, delay:"10 seconds", backoff:"exponential" } }, async () => {
+          if (await pauseIfStopped()) throw new Error("OWNER_EMERGENCY_STOP");
+          await this.env.DB.prepare("UPDATE task_steps SET status='running',updated_at=? WHERE task_id=? AND step_number=?")
+            .bind(now(),taskId,i+1).run();
+          const previous = outputs.map((text,index)=>"Step "+(index+1)+" result:\n"+text).join("\n\n");
+          const result = await runAgent(this.env,
+            "OWNER MISSION: "+goal+"\n\nCURRENT STEP "+(i+1)+" OF "+plan.length+": "+item.title+"\n"+item.objective+
+            "\n\nPreviously completed work:\n"+(previous || "None.")+
+            "\n\nDo the actual work available with your tools. Prefer concrete evidence and deliverables. If a requested action is beyond your tools, prepare the closest useful artifact (such as a verified plan or code proposal) and clearly state the limitation. Do not claim unperformed actions. Do not spend money, create accounts, publish, deploy, or modify production. Save durable learning only when it is necessary and backed by a page fetched during this run.",
+            "task-"+taskId+"-step-"+(i+1));
+          return result.answer;
+        });
+        outputs.push(output);
+        await step.do("record-mission-step-"+(i+1), async () => {
+          await this.env.DB.prepare("UPDATE task_steps SET status='completed',output=?,updated_at=? WHERE task_id=? AND step_number=?")
+            .bind(output.slice(0,12000),now(),taskId,i+1).run();
+          await this.env.DB.prepare("UPDATE tasks SET updated_at=? WHERE id=?").bind(now(),taskId).run();
+        });
+      }
+      const summary = outputs.map((output,index)=>"STEP "+(index+1)+" — "+plan[index].title+"\n"+output).join("\n\n");
       await step.do("mark-completed", async () => {
-        await this.env.DB.prepare("UPDATE tasks SET status=?, result=?, updated_at=? WHERE id=?").bind("completed",result,new Date().toISOString(),taskId).run();
+        if (await pauseIfStopped()) return;
+        await this.env.DB.prepare("UPDATE tasks SET status='completed',result=?,error=NULL,updated_at=? WHERE id=?")
+          .bind(("Mission: "+goal+"\n\n"+summary).slice(0,30000),now(),taskId).run();
       });
     } catch (error) {
-      const paused = String(error).includes("OWNER_EMERGENCY_STOP");
+      const paused = String(error).includes("OWNER_EMERGENCY_STOP") || !(await ownerEnabled());
       await step.do(paused ? "mark-paused" : "mark-failed", async () => {
-        await this.env.DB.prepare("UPDATE tasks SET status=?, error=?, updated_at=? WHERE id=?").bind(paused ? "paused" : "failed",String(error).slice(0,4000),new Date().toISOString(),taskId).run();
+        await this.env.DB.prepare("UPDATE tasks SET status=?,error=?,updated_at=? WHERE id=?")
+          .bind(paused ? "paused" : "failed",String(error).slice(0,4000),now(),taskId).run();
+        if (paused) await this.env.DB.prepare("UPDATE task_steps SET status='paused',error='Owner emergency stop is active',updated_at=? WHERE task_id=? AND status IN ('planned','running')").bind(now(),taskId).run();
+        else await this.env.DB.prepare("UPDATE task_steps SET status='failed',error=?,updated_at=? WHERE task_id=? AND status='running'").bind(String(error).slice(0,2000),now(),taskId).run();
       });
       if (!paused) throw error;
     }
