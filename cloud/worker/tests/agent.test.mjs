@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  decodeHtml,
+  buildMemorySearchQuery,
+  isFreeModelId,
+  isSafeMemoryContent,
+  enabledModelProviders,
+  isTavilyEnabled,
+  normalizeCalls,
+  publicHttpsUrl,
+  taskKind
+} from "../src/agent.ts";
+
+test("memory full-text query is tokenized, bounded and safely quoted", () => {
+  assert.equal(
+    buildMemorySearchQuery("ATLAS cloud project project"),
+    '"atlas" OR "cloud" OR "project"'
+  );
+  assert.equal(buildMemorySearchQuery("a an the"), "");
+  assert.ok(buildMemorySearchQuery("ATLAS cloud project research architecture").split(" OR ").length <= 8);
+});
+
+test("task router separates coding, research, and general work", () => {
+  assert.equal(taskKind("Build and debug a TypeScript website"), "coding");
+  assert.equal(taskKind("Research current AI coding competitors"), "research");
+  assert.equal(taskKind("Explain how a database index works"), "general");
+});
+
+test("free-only model policy rejects paid or ambiguous model identifiers", () => {
+  assert.equal(isFreeModelId("openrouter/free"), true);
+  assert.equal(isFreeModelId("qwen/qwen3.8-27b:free"), true);
+  assert.equal(isFreeModelId("nvidia/nemotron-3-ultra-550b-a55b:free"), true);
+  assert.equal(isFreeModelId("recursive/flint-v1.0:free"), true);
+  assert.equal(isFreeModelId("baidu/ernie-5.5-flash-preview:free"), true);
+  assert.equal(isFreeModelId("openai/gpt-oss-120b"), false);
+  assert.equal(isFreeModelId("openai/gpt-oss-20b"), false);
+  assert.equal(isFreeModelId("  vendor/model:FREE "), true);
+});
+
+test("zero-spend default only enables the OpenRouter Free router", () => {
+  assert.deepEqual(enabledModelProviders({
+    OPENROUTER_API_KEY: "free-key",
+    GROQ_API_KEY: "optional-key",
+    AI: {},
+    ATLAS_ALLOW_GROQ_FREE: "false",
+    ATLAS_ALLOW_WORKERS_AI: "false"
+  }), ["OpenRouter Free"]);
+  assert.equal(isTavilyEnabled({ TAVILY_API_KEY: "optional-key", ATLAS_ALLOW_TAVILY_FREE: "false" }), false);
+});
+
+test("optional inference/search providers require explicit owner opt-in", () => {
+  assert.deepEqual(enabledModelProviders({
+    OPENROUTER_API_KEY: "free-key",
+    GROQ_API_KEY: "groq-free-key",
+    AI: {},
+    ATLAS_ALLOW_GROQ_FREE: "true",
+    ATLAS_ALLOW_WORKERS_AI: "true"
+  }), ["OpenRouter Free", "Groq (opt-in)", "Cloudflare Workers AI (opt-in)"]);
+  assert.equal(isTavilyEnabled({ TAVILY_API_KEY: "tavily-free-key", ATLAS_ALLOW_TAVILY_FREE: "true" }), true);
+});
+
+test("normalizes OpenAI-compatible tool calls", () => {
+  const calls = normalizeCalls([{
+    id: "call-1",
+    type: "function",
+    function: { name: "web_search", arguments: "{\"query\":\"Cloudflare Workers limits\"}" }
+  }]);
+  assert.deepEqual(calls, [{
+    id: "call-1",
+    name: "web_search",
+    arguments: { query: "Cloudflare Workers limits" }
+  }]);
+});
+
+test("normalizes Cloudflare native tool calls", () => {
+  const calls = normalizeCalls([{ name: "save_memory", arguments: { kind: "project", content: "ATLAS runs cloud-first" } }]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].name, "save_memory");
+  assert.equal(calls[0].arguments.kind, "project");
+});
+
+test("rejects malformed tool-call arguments without executing anything", () => {
+  const calls = normalizeCalls([{ id: "bad", function: { name: "web_search", arguments: "not-json" } }]);
+  assert.deepEqual(calls[0].arguments, {});
+});
+
+test("memory policy permits durable project facts but rejects secrets and sensitive data", () => {
+  assert.equal(isSafeMemoryContent("ATLAS uses a cloud-first Worker and D1 architecture."), true);
+  assert.equal(isSafeMemoryContent("My API key is abc123"), false);
+  assert.equal(isSafeMemoryContent("My OTP is 123456"), false);
+  assert.equal(isSafeMemoryContent("My medical diagnosis is ..."), false);
+  assert.equal(isSafeMemoryContent(""), false);
+  assert.equal(isSafeMemoryContent("x".repeat(1001)), false);
+});
+
+test("HTML entity decoding handles common and numeric entities", () => {
+  assert.equal(decodeHtml("ATLAS &amp; agents &#39;work&#39; &#x41;"), "ATLAS & agents 'work' A");
+});
+
+test("page reader accepts public HTTPS URLs", () => {
+  const url = publicHttpsUrl("https://example.com/research?q=agents");
+  assert.equal(url.protocol, "https:");
+  assert.equal(url.hostname, "example.com");
+});
+
+test("page reader rejects non-HTTPS, local and private-address URLs", () => {
+  for (const url of [
+    "http://example.com",
+    "https://localhost",
+    "https://service.local",
+    "https://127.0.0.1",
+    "https://10.10.0.5",
+    "https://169.254.169.254",
+    "https://192.168.1.1",
+    "https://[::1]",
+    "https://example.com:8443"
+  ]) {
+    assert.throws(() => publicHttpsUrl(url), undefined, url);
+  }
+});
